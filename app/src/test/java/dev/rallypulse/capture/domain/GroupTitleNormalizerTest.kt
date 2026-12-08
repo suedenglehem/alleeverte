@@ -55,4 +55,14 @@ class GroupTitleNormalizerTest {
         assertNull(GroupTitleNormalizer.normalize(""))
         assertNull(GroupTitleNormalizer.normalize(null))
     }
+
+    @Test
+    fun sanitizeSenderNameStripsInvisibleAndNullsOutEmpty() {
+        // 2026-12-08 incident: hidden zero-width chars rendered a member as an
+        // empty button and made sender matching impossible.
+        assertEquals("Pa Whatsup", GroupTitleNormalizer.sanitizeSenderName("Pa ${cp(0x200B)}Whatsup"))
+        assertNull(GroupTitleNormalizer.sanitizeSenderName(cp(0x200B, 0x200E)))
+        // Cyrillic "Лeнка" (mixed scripts) must pass through untouched.
+        assertEquals("Лeнка", GroupTitleNormalizer.sanitizeSenderName("Лeнка"))
+    }
 }

@@ -38,7 +38,13 @@ import dev.rallypulse.capture.data.db.SourceGroupEntity
  * Nothing hard-coded: presets are seeds, not constants.
  */
 @Composable
-fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onOpenDiagnostics: () -> Unit = {}) {
+fun SettingsScreen(
+    vm: AppViewModel,
+    onBack: () -> Unit,
+    onOpenDiagnostics: () -> Unit = {},
+    onOpenExtraction: () -> Unit = {},
+    onOpenMembers: () -> Unit = {},
+) {
     val state by vm.state.collectAsState()
     var newGroup by remember { mutableStateOf("") }
 
@@ -83,13 +89,33 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onOpenDiagnostics: () -
                 style = MaterialTheme.typography.bodySmall,
             )
 
+            // Two rows of two: four buttons in one Row overflowed the P30 width
+            // and crushed "Diagnostic"/"Retour" into empty slivers (2026-12-08).
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // Diagnostics kept reachable from Settings (feed header trimmed by user).
-                OutlinedButton(onClick = onOpenDiagnostics) { Text(stringResource(R.string.diag_title)) }
-                OutlinedButton(onClick = onBack) { Text(stringResource(R.string.onboarding_back)) }
+                OutlinedButton(
+                    onClick = onOpenExtraction,
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.extract_title)) }
+                OutlinedButton(
+                    onClick = onOpenMembers,
+                    modifier = Modifier.weight(1f),
+                ) { Text("Membres") }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onOpenDiagnostics,
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.diag_title)) }
+                OutlinedButton(
+                    onClick = onBack,
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.onboarding_back)) }
             }
         }
     }

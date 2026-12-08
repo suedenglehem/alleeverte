@@ -44,4 +44,20 @@ object GroupTitleNormalizer {
             ?.lowercase()
             ?.let { java.text.Normalizer.normalize(it, java.text.Normalizer.Form.NFD) }
             ?.replace(Regex("\\p{M}+"), "")
+
+    /**
+     * Sender-name sanitizer (2026-12-08 incident): WhatsApp display names can
+     * consist of, or hide behind, zero-width/invisible marks. Such a name
+     * renders as an empty button in the UI and breaks matching. Returns null
+     * when nothing visible remains — caller must NOT store it as an identity.
+     */
+    fun sanitizeSenderName(raw: String?): String? {
+        if (raw == null) return null
+        val cleaned = raw
+            .replace(nonBreakingSpace, ' ')
+            .filterNot { it in invisibleChars }
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return cleaned.ifEmpty { null }
+    }
 }

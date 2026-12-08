@@ -8,7 +8,12 @@ import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.rallypulse.capture.capture.CaptureHealthMonitor
+import dev.rallypulse.capture.data.db.EventWithSource
 import dev.rallypulse.capture.data.db.MessageEntity
+import dev.rallypulse.capture.data.extract.DeepseekExtractor
+import dev.rallypulse.capture.data.extract.ExtractionConfig
+import dev.rallypulse.capture.domain.extraction.ExtractionInput
+import dev.rallypulse.capture.domain.extraction.ExtractionParseException
 import dev.rallypulse.capture.domain.schedule.ClubSchedule
 import dev.rallypulse.capture.domain.schedule.ScheduleLoader
 import dev.rallypulse.capture.data.db.ObservedTitle
@@ -17,9 +22,11 @@ import dev.rallypulse.capture.data.prefs.OnboardingStore
 import dev.rallypulse.capture.data.repository.CaptureRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class AppUiState(
@@ -37,8 +44,62 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = CaptureRepository(application)
     private val prefs = OnboardingStore(application)
     private val healthMonitor = CaptureHealthMonitor.get(application)
+    private val extractor = DeepseekExtractor(application)
+    val extractionConfig: ExtractionConfig = ExtractionConfig(application)
 
     val health = healthMonitor.health
+
+    // ---- Phase 2 extraction state ----
+    private val _extractionBusy = MutableStateFlow(false)
+    val extractionBusy: StateFlow<Boolean> = _extractionBusy.asStateFlow()
+    private val _extractionStatus = MutableStateFlow<String?>(null)
+    val extractionStatus: StateFlow<String?> = _extractionStatus.asStateFlow()
+    val extractedEvents: StateFlow<List<EventWithSource>> =
+        repo.observeExtractedEvents().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val eventsNeedingReview: StateFlow<List<EventWithSource>> =
+        repo.observeEventsNeedingReview().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _unextractedCount = MutableStateFlow(0)
+    val unextractedCount: StateFlow<Int> = _unextractedCount.asStateFlow()
+
+    // ---- Members (identity registry) ----
+    val observedSenders: StateFlow<List<dev.rallypulse.capture.data.db.ObservedSender>> =
+        repo.observeObservedSenders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val _members = MutableStateFlow<List<dev.rallypulse.capture.data.db.MemberEntity>>(emptyList())
+    val members: StateFlow<List<dev.rallypulse.capture.data.db.MemberEntity>> = _members.asStateFlow()
+
+    fun refreshMembers() {
+        viewModelScope.launch { _members.value = repo.allMembers() }
+    }
+
+    fun addMember(name: String, aliases: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            repo.addMember(name, aliases.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() })
+            _members.value = repo.allMembers()
+        }
+    }
+
+    fun setMemberAliases(id: Long, aliases: String) {
+        viewModelScope.launch {
+            repo.setMemberAliases(id, aliases.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() })
+            _members.value = repo.allMembers()
+        }
+    }
+
+    /** Admin confirms: every message of this display name belongs to this member. */
+    fun linkSenderName(displayName: String, memberId: Long) {
+        viewModelScope.launch {
+            repo.linkSenderNameToMember(displayName, memberId)
+            _members.value = repo.allMembers()
+        }
+    }
+
+    fun deleteMember(id: Long) {
+        viewModelScope.launch {
+            repo.deleteMember(id)
+            _members.value = repo.allMembers()
+        }
+    }
 
     private val _onboarded = MutableStateFlow(prefs.onboarded)
 
@@ -103,6 +164,99 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { _schedule.value = ScheduleLoader.load(getApplication()) }
+        }
+    }
+
+    /** One-line feedback in the extraction status slot (save confirmed, etc.). */
+    fun notice(message: String) {
+        _extractionStatus.value = message
+    }
+
+    /** Refresh how many club messages no extraction has covered yet (screen entry). */
+    fun refreshExtractionQueue() {
+        viewModelScope.launch {
+            runCatching {
+                _unextractedCount.value = repo.messagesForExtraction(PROVIDER_DEEPSEEK, 500).size
+            }
+        }
+    }
+
+    /**
+     * Run DeepSeek extraction over the newest `limit` club messages not yet
+     * extracted. This is the ONLY place the app touches the network, and it runs
+     * only from an explicit UI tap (privacy disclosure on the Extraction screen).
+     */
+    fun runExtraction(limit: Int = 12) {
+        if (_extractionBusy.value) return
+        viewModelScope.launch {
+            _extractionBusy.value = true
+            _extractionStatus.value = null
+            try {
+                val pending = repo.messagesForExtraction(PROVIDER_DEEPSEEK, limit)
+                if (pending.isEmpty()) {
+                    _extractionStatus.value = "Rien à extraire — tout est couvert."
+                    return@launch
+                }
+                val roles = repo.groupRolesFor(pending.map { it.id }).associate { it.messageId to it.groupRole }
+                val tz = java.util.TimeZone.getTimeZone(prefs.timezoneId)
+                val iso = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxxx")
+                val inputs = pending.mapNotNull { m ->
+                    val ts = m.messageTimestampMs ?: m.createdAtMs
+                    ExtractionInput(
+                        id = m.id,
+                        senderName = m.senderDisplayName,
+                        groupRole = roles[m.id] ?: "ATTENDANCE",
+                        sentAtIso = java.time.ZonedDateTime.ofInstant(
+                            java.time.Instant.ofEpochMilli(ts), tz.toZoneId(),
+                        ).format(iso),
+                        text = m.text,
+                    )
+                }
+                val out = extractor.extract(prefs.timezoneId, inputs)
+                repo.storeExtraction(out.events, PROVIDER_DEEPSEEK, extractor.model)
+                val review = out.events.count { it.requiresReview }
+                _extractionStatus.value = "${out.events.size} événement(s) extrait(s)" +
+                    if (review > 0) " · $review à vérifier" else ""
+                _unextractedCount.value = (_unextractedCount.value - inputs.size).coerceAtLeast(0)
+            } catch (e: DeepseekExtractor.ExtractionException) {
+                _extractionStatus.value = e.message
+            } catch (e: ExtractionParseException) {
+                _extractionStatus.value = "Réponse de l'IA non reconnue (JSON invalide) — réessayez."
+            } catch (e: Exception) {
+                _extractionStatus.value = "Échec : ${e.message?.take(120) ?: e.javaClass.simpleName}"
+            } finally {
+                _extractionBusy.value = false
+            }
+        }
+    }
+
+    fun reviewEvent(id: Long, accepted: Boolean) {
+        viewModelScope.launch { repo.reviewEvent(id, accepted) }
+    }
+
+    /** Wipe stored verdicts and re-extract the whole corpus with the CURRENT prompt
+     *  (needed whenever the taxonomy changes — e.g. the WANT_TO_PLAY addition). */
+    fun rerunExtraction() {
+        if (_extractionBusy.value) return
+        viewModelScope.launch {
+            repo.clearExtractionResults()
+            val total = repo.messagesForExtraction(PROVIDER_DEEPSEEK, 500).size
+            _unextractedCount.value = total
+            runExtraction(total.coerceAtLeast(1))
+        }
+    }
+
+    /** API connectivity/auth smoke test (no club content leaves the phone). */
+    fun testApi() {
+        if (_extractionBusy.value) return
+        viewModelScope.launch {
+            _extractionBusy.value = true
+            _extractionStatus.value = null
+            try {
+                _extractionStatus.value = extractor.testConnection()
+            } finally {
+                _extractionBusy.value = false
+            }
         }
     }
 
@@ -239,6 +393,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         .format(java.util.Date(epochMs))
 
     companion object {
+        const val PROVIDER_DEEPSEEK = "deepseek"
+
         fun permissionGranted(context: Context): Boolean =
             CaptureHealthMonitor.permissionGranted(context)
 

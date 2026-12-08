@@ -14,6 +14,14 @@
     <!-- Only for the "capture active" keep-alive notification on API 33+ (targetSdk 34);
          capture itself needs no notification permission — capture uses the listener grant. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+        Phase 2 extraction ONLY (user decision 2026-12-08: paid DeepSeek API as
+        secondary extractor). Capture/storage stay 100% local; this permission is
+        used exclusively when the user explicitly taps "Extraire" in the Extraction
+        screen, which discloses that the selected messages (sender name + text +
+        time) are sent to the configured API host. No background network use.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="false"

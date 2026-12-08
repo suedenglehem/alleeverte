@@ -86,6 +86,13 @@ data class MemberEntity(
     val canonicalName: String,
     /** JSON array of administrator-managed aliases (PRD 7.1). */
     val aliasesJson: String = "[]",
+    /**
+     * Stable Android Person.key captured from notifications (2026-12-08: user
+     * decision — use every identity signal WhatsApp exposes). When set, messages
+     * with the same key are the SAME person regardless of display name.
+     */
+    val personKey: String? = null,
+    val personUri: String? = null,
     /** 0.0..1.0 — identity is never inferred as certain from display names (PRD 7.1). */
     val identityConfidence: Double = 0.0,
     val isActive: Boolean = true,
@@ -101,3 +108,35 @@ data class ProcessingRunEntity(
     val status: String,
     val errorSummary: String? = null,
 )
+
+/**
+ * Extracted event (PRD §6.3/§8), schema v3. Deliberately denormalized snapshot:
+ * the source text is NOT copied here (PRD §8 minimize retention) — the event
+ * points back at its message row, which is the retained single copy. Confidence
+ * and requires_review are decision-support only (PRD §7.6); the human verdict
+ * ([humanStatus]) is what the ledger trusts once set.
+ */
+@Entity(
+    tableName = "extracted_events",
+    indices = [Index("messageId"), Index("requiresReview"), Index("intent")],
+)
+data class ExtractedEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val messageId: Long,
+    val intent: String,
+    val intentRaw: String,
+    val person: String?,
+    val dateStart: String?,
+    val timeStart: String?,
+    val timeEnd: String?,
+    val confidence: Double,
+    val requiresReview: Boolean,
+    val reason: String?,
+    /** "deepseek" | later "litertlm:qwen-1.5b" — provenance (PRD §5.1 step 12). */
+    val provider: String,
+    val modelId: String?,
+    val extractedAtMs: Long,
+    /** "UNREVIEWED" | "ACCEPTED" | "REJECTED" — admin audit (PRD §7.5 corrections). */
+    val humanStatus: String = "UNREVIEWED",
+)
+
