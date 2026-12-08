@@ -1,0 +1,119 @@
+[
+  {
+    "name": "messaging_style_group_message",
+    "note": "Shape of real capture rec 94 (sender anonymized): rich payload with conversationTitle + messages[].",
+    "kind": "POSTED",
+    "packageName": "com.whatsapp",
+    "title": "ping : M. Dupont",
+    "conversationTitle": "ping",
+    "text": "je viens ce soir vers 19h",
+    "template": "android.app.Notification$MessagingStyle",
+    "flags": [],
+    "postTimeEpochMs": 1796532504546,
+    "messages": [{"senderName": "M. Dupont", "text": "je viens ce soir vers 19h", "timestampMs": 1796532504000}],
+    "contentCompleteness": "FULL_SUSPECTED"
+  },
+  {
+    "name": "cross_chat_summary_lines",
+    "note": "Shape of real rec 95/66: cross-chat InboxStyle summary; content ONLY in textLines.",
+    "kind": "POSTED",
+    "packageName": "com.whatsapp",
+    "title": "WhatsApp",
+    "conversationTitle": null,
+    "text": "2 messages de 2 discussions",
+    "flags": ["GROUP_SUMMARY"],
+    "isGroupSummary": true,
+    "template": "android.app.Notification$InboxStyle",
+    "postTimeEpochMs": 1796532504551,
+    "textLines": [
+      "M. Dupont @ ping: je viens ce soir vers 19h",
+      "M. Dupont @ ping administratif: demain ma salle est fermée"
+    ],
+    "contentCompleteness": "FULL_SUSPECTED"
+  },
+  {
+    "name": "merge_case_summary",
+    "note": "Shape of real rec 83: message merged into existing notification; sender: text lines only.",
+    "kind": "POSTED",
+    "packageName": "com.whatsapp",
+    "title": "ping administratif",
+    "conversationTitle": null,
+    "text": "2 nouveaux messages",
+    "flags": ["GROUP_SUMMARY"],
+    "isGroupSummary": true,
+    "template": "android.app.Notification$InboxStyle",
+    "postTimeEpochMs": 1796530366868,
+    "textLines": [
+      "M. Dupont vous a ajouté·e",
+      "M. Dupont: hello there !"
+    ],
+    "contentCompleteness": "FULL_SUSPECTED"
+  },
+  {
+    "name": "burst_window_slide_a",
+    "note": "Shape of real rec 72: evolved notification with 7-message window.",
+    "kind": "POSTED",
+    "packageName": "com.whatsapp",
+    "title": "​ping (7 messages) : M. Dupont",
+    "conversationTitle": "​ping (7 messages)",
+    "text": "Done",
+    "flags": [],
+    "postTimeEpochMs": 1796529329213,
+    "messages": [
+      {"senderName": "M. Dupont", "text": "Michel vient aussi", "timestampMs": 1796529291000},
+      {"senderName": "M. Dupont", "text": "et Pascal", "timestampMs": 1796529297000},
+      {"senderName": "M. Dupont", "text": "Marie ne vient pas", "timestampMs": 1796529306000},
+      {"senderName": "M. Dupont", "text": "📷 Photo", "timestampMs": 1796529313000},
+      {"senderName": "M. Dupont", "text": "hope it works", "timestampMs": 1796529324000},
+      {"senderName": "M. Dupont", "text": "Done", "timestampMs": 1796529328000}
+    ],
+    "contentCompleteness": "FULL_SUSPECTED"
+  },
+  {
+    "name": "burst_window_slide_b",
+    "note": "Shape of real rec 74: next re-post — oldest message slid out of the window.",
+    "kind": "POSTED",
+    "packageName": "com.whatsapp",
+    "title": "​ping (8 messages) : M. Dupont",
+    "conversationTitle": "​ping (8 messages)",
+    "text": "Bye",
+    "flags": [],
+    "postTimeEpochMs": 1796529331276,
+    "messages": [
+      {"senderName": "M. Dupont", "text": "Michel vient aussi", "timestampMs": 1796529291000},
+      {"senderName": "M. Dupont", "text": "et Pascal", "timestampMs": 1796529297000},
+      {"senderName": "M. Dupont", "text": "Marie ne vient pas", "timestampMs": 1796529306000},
+      {"senderName": "M. Dupont", "text": "📷 Photo", "timestampMs": 1796529313000},
+      {"senderName": "M. Dupont", "text": "hope it works", "timestampMs": 1796529324000},
+      {"senderName": "M. Dupont", "text": "Done", "timestampMs": 1796529328000},
+      {"senderName": "M. Dupont", "text": "Bye", "timestampMs": 1796529330000}
+    ],
+    "contentCompleteness": "FULL_SUSPECTED"
+  },
+  {
+    "name": "reposted_after_reboot",
+    "note": "Shape of real rec 91: same message re-posted long after reboot with ORIGINAL msgTs.",
+    "kind": "POSTED",
+    "packageName": "com.whatsapp",
+    "title": "ping administratif : M. Dupont",
+    "conversationTitle": "ping administratif",
+    "text": "demain ma salle est fermée",
+    "flags": [],
+    "postTimeEpochMs": 1796531048350,
+    "messages": [{"senderName": "M. Dupont", "text": "demain ma salle est fermée", "timestampMs": 1796530460000}],
+    "contentCompleteness": "FULL_SUSPECTED"
+  },
+  {
+    "name": "single_group_summary_text",
+    "note": "Shape of real rec 88: single-group summary, content in text as 'sender: message'.",
+    "kind": "POSTED",
+    "packageName": "com.whatsapp",
+    "title": "ping administratif",
+    "conversationTitle": null,
+    "text": "M. Dupont: demain ma salle est fermée",
+    "flags": ["GROUP_SUMMARY"],
+    "isGroupSummary": true,
+    "postTimeEpochMs": 1796530461597,
+    "contentCompleteness": "FULL_SUSPECTED"
+  }
+]

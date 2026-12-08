@@ -1,0 +1,19 @@
+# Build
+.gradle/
+build/
+local.properties
+
+# IDE
+.idea/
+*.iml
+
+# Signing (never commit)
+*.keystore
+*.jks
+
+# Working state
+.progress.md
+
+# Real captures contain message content of other people — local only (PRD §11)
+captures/
+tmpdb/
