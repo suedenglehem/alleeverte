@@ -26,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,8 @@ import dev.rallypulse.capture.domain.schedule.ScheduleSlot
 import dev.rallypulse.capture.domain.schedule.SlotAvailability
 import dev.rallypulse.capture.domain.schedule.SlotFamily
 import dev.rallypulse.capture.domain.schedule.SlotKind
+import dev.rallypulse.capture.domain.schedule.SlotEventView
+import dev.rallypulse.capture.domain.schedule.SlotRoster
 import dev.rallypulse.capture.domain.schedule.durationLabel
 import dev.rallypulse.capture.domain.schedule.minutesLabel
 import kotlinx.coroutines.launch
@@ -63,6 +66,25 @@ import java.time.ZoneId
 @Composable
 fun ScheduleScreen(vm: AppViewModel, onBack: () -> Unit) {
     val schedule = vm.schedule.collectAsState().value
+    // Intentions extracted from the messages, projected onto the slots
+    // (user 2026-12-08: the Planning cards are the "who's coming tonight" board).
+    val extracted = vm.extractedEvents.collectAsState().value
+    val slotEvents = remember(extracted) {
+        extracted.mapNotNull { e ->
+            SlotRoster.event(
+                SlotEventView(
+                    person = e.event.person,
+                    intentRaw = e.event.intent,
+                    dateStart = e.event.dateStart,
+                    timeStart = e.event.timeStart,
+                    timeEnd = e.event.timeEnd,
+                    status = e.event.humanStatus,
+                    stampMs = e.event.extractedAtMs,
+                    id = e.event.id,
+                ),
+            )
+        }
+    }
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -87,7 +109,7 @@ fun ScheduleScreen(vm: AppViewModel, onBack: () -> Unit) {
             } else {
                 // Source caption line removed (user 2026-12-08: the planning
                 // is obviously about the hall — the label is noise).
-                SchedulePages(schedule, vm.timezoneId)
+                SchedulePages(schedule, vm.timezoneId, slotEvents)
             }
         }
     }
@@ -95,8 +117,9 @@ fun ScheduleScreen(vm: AppViewModel, onBack: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SchedulePages(schedule: ClubSchedule, timezoneId: String) {
+private fun SchedulePages(schedule: ClubSchedule, timezoneId: String, events: List<SlotRoster.SlotEvent>) {
     val zone = ZoneId.of(timezoneId)
+    val today = java.time.LocalDate.now(zone)
     val startPage = schedule.todayIndex(zone)
     val pagerState = rememberPagerState(initialPage = startPage) { schedule.days.size }
     val scope = rememberCoroutineScope()
@@ -109,7 +132,13 @@ private fun SchedulePages(schedule: ClubSchedule, timezoneId: String) {
             onSelect = { page -> scope.launch { pagerState.animateScrollToPage(page) } },
         )
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
-            DayPage(schedule.days[page], isToday = page == startPage, zone = zone)
+            DayPage(
+                schedule.days[page],
+                isToday = page == startPage,
+                zone = zone,
+                dateIso = SlotRoster.upcomingDateIso(today, page),
+                events = events,
+            )
         }
     }
 }
@@ -144,7 +173,13 @@ private fun DayPagerIndicator(days: List<String>, current: Int, today: Int, onSe
 }
 
 @Composable
-private fun DayPage(day: ScheduleDay, isToday: Boolean, zone: ZoneId) {
+private fun DayPage(
+    day: ScheduleDay,
+    isToday: Boolean,
+    zone: ZoneId,
+    dateIso: String,
+    events: List<SlotRoster.SlotEvent>,
+) {
     val nowMin = java.time.LocalTime.now(zone).let { it.hour * 60 + it.minute }
     val s = day.summary()
 
@@ -159,7 +194,11 @@ private fun DayPage(day: ScheduleDay, isToday: Boolean, zone: ZoneId) {
         // Plain Column, not LazyColumn: short fixed lists, and nested
         // scrollables inside the pager crash Compose (see file KDoc).
         day.slots.forEach { slot ->
-            SlotCard(slot, nowMin = if (isToday) nowMin else null)
+            SlotCard(
+                slot,
+                nowMin = if (isToday) nowMin else null,
+                roster = SlotRoster.compute(dateIso, events, slot),
+            )
         }
         // Summary chips live at the BOTTOM of the day (user 2026-12-08),
         // colors = green / blue / gray to match the card language.
@@ -222,7 +261,7 @@ private fun activityColor(family: SlotFamily): Color = when (family) {
 private const val SLOT_CARD_MIN_HEIGHT = 56    // dp as int for heightIn — the uniform card height
 
 @Composable
-private fun SlotCard(slot: ScheduleSlot, nowMin: Int?) {
+private fun SlotCard(slot: ScheduleSlot, nowMin: Int?, roster: SlotRoster.Roster = SlotRoster.Roster(emptyList(), emptyList())) {
     val range = "${minutesLabel(slot.start)} – ${minutesLabel(slot.end)}"
     val duration = durationLabel(slot.end - slot.start)
     val live = nowMin != null && nowMin >= slot.start && nowMin < slot.end
@@ -277,6 +316,7 @@ private fun SlotCard(slot: ScheduleSlot, nowMin: Int?) {
                         color = Color.Black,
                     )
                 }
+                RosterLines(roster)
                 if (live) NowTag()
             }
         }
@@ -305,6 +345,7 @@ private fun SlotCard(slot: ScheduleSlot, nowMin: Int?) {
                     maxLines = 1,
                     color = Color.Black,
                 )
+                RosterLines(roster)
                 if (live) NowTag()
             }
         }
@@ -350,4 +391,32 @@ private fun NowTag() {
         color = Color.Black,
         fontWeight = FontWeight.Bold,
     )
+}
+
+/**
+ * Intentions on the card (user 2026-12-08): who is engaged for this créneau and
+ * who is looking for a partner. Counts in the label, names capped so the row
+ * fits the P30's 1080 px. Nothing renders when no intention matches — cards for
+ * slots nobody mentioned keep their current look.
+ */
+@Composable
+private fun RosterLines(roster: SlotRoster.Roster) {
+    if (roster.isEmpty) return
+    Text(
+        stringResource(R.string.schedule_engaged, roster.engaged.size, SlotRoster.names(roster.engaged)),
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.SemiBold,
+        color = Color.Black,
+        maxLines = 1,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+    )
+    if (roster.playing.isNotEmpty()) {
+        Text(
+            stringResource(R.string.schedule_playing, roster.playing.size, SlotRoster.names(roster.playing)),
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.Black,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+    }
 }

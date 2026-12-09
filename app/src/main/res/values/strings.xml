@@ -72,6 +72,8 @@
     <string name="schedule_unsupervised">Ouvert · pas de responsable listé</string>
     <string name="schedule_indisponible">Indisponible</string>
     <string name="schedule_now">EN COURS</string>
+    <string name="schedule_engaged">Engagés (%1$d) : %2$s</string>
+    <string name="schedule_playing">Cherche partenaire (%1$d) : %2$s</string>
 
     <!-- Extraction (Phase 2, DeepSeek API) -->
     <string name="extract_title">Configuration LLM</string>
