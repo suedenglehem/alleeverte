@@ -24,7 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import dev.rallypulse.capture.R
 
 /** Main menu destinations (mock 2026-12-08: one ⚙ menu on every page). */
-enum class AppPage { PLANNING, FEED, SETTINGS }
+enum class AppPage { PLANNING, FEED, SETTINGS, ABOUT }
 
 /** Navigation callback every screen receives from RootScreen. */
 typealias NavTo = (AppPage) -> Unit
@@ -71,6 +71,12 @@ fun AppNavMenu(
                 text = { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.bodyMedium) },
                 leadingIcon = CheckIf(current == AppPage.SETTINGS),
                 onClick = { open = false; nav(AppPage.SETTINGS) },
+            )
+            // "À propos" (user 2026-12-09): README page + version stamp.
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.about_title), style = MaterialTheme.typography.bodyMedium) },
+                leadingIcon = CheckIf(current == AppPage.ABOUT),
+                onClick = { open = false; nav(AppPage.ABOUT) },
             )
         }
     }

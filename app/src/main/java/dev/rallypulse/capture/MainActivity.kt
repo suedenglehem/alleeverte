@@ -20,6 +20,7 @@ import dev.rallypulse.capture.ui.AppPage
 import dev.rallypulse.capture.ui.AppViewModel
 import dev.rallypulse.capture.ui.NavTo
 import dev.rallypulse.capture.ui.DiagnosticsScreen
+import dev.rallypulse.capture.ui.AboutScreen
 import dev.rallypulse.capture.ui.ExtractionScreen
 import dev.rallypulse.capture.ui.MembersScreen
 import dev.rallypulse.capture.ui.ModelDeliveryDialog
@@ -122,6 +123,7 @@ fun RootScreen(vm: AppViewModel = viewModel()) {
                     onOpenMembers = { showMembers = true },
                 )
                 AppPage.PLANNING -> ScheduleScreen(vm, nav)
+                AppPage.ABOUT -> AboutScreen(nav)
                 else -> ActivityScreen(vm, nav)
             }
             ModelDeliveryDialog(vm, onDismiss = { vm.markModelAsked() })
@@ -134,6 +136,7 @@ fun RootScreen(vm: AppViewModel = viewModel()) {
             onOpenMembers = { showMembers = true },
         )
         page == AppPage.PLANNING -> ScheduleScreen(vm, nav)
+        page == AppPage.ABOUT -> AboutScreen(nav)
         else -> ActivityScreen(vm, nav)
     }
 }

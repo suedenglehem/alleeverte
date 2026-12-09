@@ -15,12 +15,14 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,14 +30,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import dev.rallypulse.capture.BuildConfig
 import dev.rallypulse.capture.R
 import dev.rallypulse.capture.data.db.SourceGroupEntity
+import kotlinx.coroutines.delay
+
+/** "il y a N min" (user 2026-12-09): last LLM run age; 0 = jamais. */
+private fun lastRunLabel(lastRunMs: Long, nowMs: Long): String {
+    if (lastRunMs <= 0L) return "Dernier run LLM : jamais"
+    val mins = ((nowMs - lastRunMs) / 60_000L).coerceAtLeast(0L)
+    return if (mins < 1) "Dernier run LLM : à l'instant"
+    else "Dernier run LLM : il y a $mins min"
+}
 
 /**
  * Settings (user requirement 2026-12-07): the two club group presets are
@@ -104,10 +110,52 @@ fun SettingsScreen(
                     stringResource(R.string.settings_timezone, vm.timezoneId),
                     style = MaterialTheme.typography.bodySmall,
                 )
+
+                // "Créneau : N minutes" removed (user 2026-12-09): prefs.slotMinutes
+                // was displayed here but consumed by nothing — the Planning grid
+                // uses the schedule's own slotMinutes (schedule_2026_2027.json).
+                // Dead display, dead string.
+
+                // Periodic auto-extraction (user 2026-12-09): every N minutes
+                // (5..60, default 15) the app compares the message count with the
+                // previous tick and runs the LLM only if it changed. The last-run
+                // line updates live while this page is open.
+                val period by vm.llmPeriodMinutes.collectAsState()
+                val lastRun by vm.lastLlmRunMs.collectAsState()
+                var nowTick by remember { mutableStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        nowTick = System.currentTimeMillis()
+                        delay(30_000)
+                    }
+                }
                 Text(
-                    stringResource(R.string.settings_slot, vm.slotMinutes),
+                    stringResource(R.string.settings_llm_period, period),
                     style = MaterialTheme.typography.bodySmall,
                 )
+                Slider(
+                    value = period.toFloat(),
+                    onValueChange = { vm.setLlmPeriodMinutes(it.toInt()) },
+                    valueRange = 5f..60f,
+                    steps = 10,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.settings_llm_period_range),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        lastRunLabel(lastRun, nowTick),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
 
                 // Two rows of two: four buttons in one Row overflowed the P30 width
                 // and crushed "Diagnostic"/"Retour" into empty slivers (2026-12-08).
@@ -132,27 +180,14 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.diag_title), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
 
-                // Version stamp (user 2026-12-09): centered lowercase under the
-                // diagnostic button. "avtt b <commit>" for the baked-model APK,
-                // "avtt d <commit>" for the download variant.
-                Text(
-                    "avtt ${BuildConfig.BUILD_VARIANT} ${BuildConfig.GIT_COMMIT}".lowercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.sp,
-                    ),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                // Version stamp moved to the "À propos" page (user 2026-12-09).
             }
         }
     }
 }
 
 @Composable
-private fun GroupCard(group: SourceGroupEntity, vm: AppViewModel) {
-    var name by remember(group.id, group.displayName) { mutableStateOf(group.displayName) }
+private fun GroupCard(group: SourceGroupEntity, vm: AppViewModel) {    var name by remember(group.id, group.displayName) { mutableStateOf(group.displayName) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             OutlinedTextField(

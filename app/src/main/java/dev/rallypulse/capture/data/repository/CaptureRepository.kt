@@ -305,6 +305,9 @@ class CaptureRepository(context: Context) {
 
     fun observeRecentMessages(limit: Int = 60) = db.messages().observeRecent(limit)
 
+    /** One-shot message count for the periodic auto-extraction change check. */
+    suspend fun messageCount(): Int = db.messages().countNow()
+
     // ---- Phase 2: extraction ----
 
     /** Club messages not yet extracted by `provider`, newest first. */

@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 
 data class AppUiState(
     val onboarded: Boolean = false,
@@ -402,11 +403,76 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         ExtractBackend.LITERT -> LiteRtLmExtractor.PROVIDER
     }
 
+    // ---- Periodic auto-extraction (user 2026-12-09) ------------------------
+    // Every `llmPeriodMinutes` (Parameters, default 15, allowed 5..60): compare
+    // the message count with the last tick; if it CHANGED, run extraction on
+    // the ACTIVE backend — LiteRT-LM on-device, DeepSeek over the API, same
+    // logic for both (user 2026-12-09, explicit: "it's the same logic for
+    // external llm (deepseek)"). If nothing changed → no LLM run at all.
+    // The loop lives in viewModelScope → it ticks while the app process is
+    // alive (the keep-alive foreground service keeps the process up unattended).
+
+    private var lastTickMessageCount = -1
+
+    private val _llmPeriodMinutes = MutableStateFlow(prefs.llmPeriodMinutes)
+    val llmPeriodMinutes: StateFlow<Int> = _llmPeriodMinutes.asStateFlow()
+
+    private val _lastLlmRunMs = MutableStateFlow(prefs.lastLlmRunMs)
+    val lastLlmRunMs: StateFlow<Long> = _lastLlmRunMs.asStateFlow()
+
+    fun setLlmPeriodMinutes(min: Int) {
+        prefs.llmPeriodMinutes = min // OnboardingStore clamps to 5..60
+        _llmPeriodMinutes.value = prefs.llmPeriodMinutes
+    }
+
+    private fun recordLlmRun() {
+        prefs.lastLlmRunMs = System.currentTimeMillis()
+        _lastLlmRunMs.value = prefs.lastLlmRunMs
+    }
+
+    /** One periodic tick: fire extraction ONLY if the message count moved. */
+    private suspend fun autoExtractOnce() {
+        val count = repo.messageCount()
+        val prev = lastTickMessageCount
+        lastTickMessageCount = count
+        if (prev < 0 || count == prev) return // first tick after launch: baseline, no run
+        if (_extractionBusy.value) return
+        when (_extractBackend.value) {
+            ExtractBackend.LITERT -> if (!litertExtractor.isLoaded) ensureLitertReady()
+            ExtractBackend.DEEPSEEK -> if (!extractionConfig.isConfigured) return
+        }
+        runExtraction(24) // runExtraction stamps recordLlmRun() on success
+    }
+
+    init {
+        // Baseline the count at startup (user 2026-12-09): a periodic run fires
+        // only when messages arrive while the app is running — never on launch
+        // over pre-existing backlog.
+        viewModelScope.launch {
+            lastTickMessageCount = repo.messageCount()
+            startAutoExtractionTicker()
+        }
+    }
+
+    private fun startAutoExtractionTicker() {
+        viewModelScope.launch {
+            var period = prefs.llmPeriodMinutes
+            while (true) {
+                delay(period * 60_000L)
+                runCatching { autoExtractOnce() }
+                // Re-read each tick: the interval can be reconfigured in Parameters.
+                period = prefs.llmPeriodMinutes
+            }
+        }
+    }
+
     /**
      * Run extraction over the newest `limit` club messages not yet covered by
-     * the ACTIVE backend. The DeepSeek path is the ONLY place the app touches
-     * the network, and it runs only from an explicit UI tap (privacy disclosure
-     * on the Extraction screen); the LiteRT path never leaves the device.
+     * the ACTIVE backend. LiteRT-LM never leaves the device. The DeepSeek path
+     * sends message content over the API — it runs from an explicit UI tap AND
+     * from the periodic ticker when the DeepSeek tab is active (user 2026-12-09,
+     * explicit: "it's the same logic for external llm (deepseek)"); the privacy
+     * disclosure stays on the Extraction screen.
      */
     fun runExtraction(limit: Int = 12) {
         if (_extractionBusy.value) return
@@ -444,6 +510,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                           else extractor.extract(prefs.timezoneId, inputs)
                 val modelId = if (litert) litertExtractor.model else extractor.model
                 repo.storeExtraction(out.events, provider, modelId)
+                recordLlmRun() // any run — tap or periodic — stamps "last LLM run"
                 val review = out.events.count { it.requiresReview }
                 _extractionStatus.value = "${out.events.size} événement(s) extrait(s)" +
                     if (review > 0) " · $review à vérifier" else ""

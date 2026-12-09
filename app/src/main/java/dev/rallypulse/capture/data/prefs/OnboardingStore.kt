@@ -35,11 +35,28 @@ class OnboardingStore(context: Context) {
         get() = prefs.getBoolean(KEY_DIAG, false)
         set(value) = prefs.edit().putBoolean(KEY_DIAG, value).apply()
 
+    /** Periodic auto-extraction interval in minutes (user 2026-12-09: default 15,
+     *  allowed 5..60). Clamped on write so a bad value can never reach the ticker. */
+    var llmPeriodMinutes: Int
+        get() = prefs.getInt(KEY_LLM_PERIOD, DEFAULT_LLM_PERIOD)
+        set(value) = prefs.edit().putInt(KEY_LLM_PERIOD, value.coerceIn(MIN_LLM_PERIOD, MAX_LLM_PERIOD)).apply()
+
+    /** Wall-clock ms of the last LLM extraction run — shown in Paramètres as
+     *  "il y a N min" (user 2026-12-09). 0 = never ran. */
+    var lastLlmRunMs: Long
+        get() = prefs.getLong(KEY_LLM_LAST_RUN, 0L)
+        set(value) = prefs.edit().putLong(KEY_LLM_LAST_RUN, value).apply()
+
     private companion object {
         const val KEY_ONBOARDED = "onboarded"
         const val KEY_PRESETS = "presets_seeded"
         const val KEY_TZ = "timezone_id"
         const val KEY_SLOT = "slot_minutes"
         const val KEY_DIAG = "diagnostics_enabled"
+        const val KEY_LLM_PERIOD = "llm_period_minutes"
+        const val KEY_LLM_LAST_RUN = "llm_last_run_ms"
+        const val DEFAULT_LLM_PERIOD = 15
+        const val MIN_LLM_PERIOD = 5
+        const val MAX_LLM_PERIOD = 60
     }
 }

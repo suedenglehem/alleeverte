@@ -1,0 +1,134 @@
+package dev.rallypulse.capture.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.rallypulse.capture.BuildConfig
+import dev.rallypulse.capture.R
+
+/**
+ * "À propos" (user 2026-12-09): a pretty page presenting what AVTT does and
+ * how, mirroring README.md, plus the version stamp (moved out of Paramètres):
+ * "avtt b <commit>" for the baked-model APK, "avtt d <commit>" for the
+ * download variant.
+ */
+@Composable
+fun AboutScreen(nav: NavTo) {
+    MaterialTheme(typography = compactTypography()) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                NavHeader(stringResource(R.string.about_title), nav)
+
+                // Version stamp (moved here from Paramètres, user 2026-12-09).
+                Text(
+                    "AVTT".uppercase(),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 4.sp,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    stringResource(R.string.about_tagline),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    "avtt ${BuildConfig.BUILD_VARIANT} ${BuildConfig.GIT_COMMIT}".lowercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 1.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
+
+                SectionCard(stringResource(R.string.about_sec_what)) {
+                    Line(stringResource(R.string.about_what_1))
+                    Line(stringResource(R.string.about_what_2))
+                    Line(stringResource(R.string.about_what_3))
+                    Line(stringResource(R.string.about_what_4))
+                }
+                SectionCard(stringResource(R.string.about_sec_how)) {
+                    Line(stringResource(R.string.about_how_1))
+                    Line(stringResource(R.string.about_how_2))
+                    Line(stringResource(R.string.about_how_3))
+                    Line(stringResource(R.string.about_how_4))
+                }
+                SectionCard(stringResource(R.string.about_sec_privacy)) {
+                    Line(stringResource(R.string.about_privacy_1))
+                    Line(stringResource(R.string.about_privacy_2))
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Line(text: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            "•",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.width(10.dp),
+        )
+        Text(text, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private typealias ColumnScope = androidx.compose.foundation.layout.ColumnScope

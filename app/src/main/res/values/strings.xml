@@ -57,7 +57,8 @@
     <string name="settings_add_group_role_attendance">Ajouter (présences)</string>
     <string name="settings_add_group_role_announcements">Ajouter (annonces)</string>
     <string name="settings_timezone">Fuseau horaire : %1$s</string>
-    <string name="settings_slot">Créneau : %1$d minutes</string>
+    <string name="settings_llm_period">Analyse automatique toutes les %1$d min</string>
+    <string name="settings_llm_period_range">5 à 60 min · uniquement si de nouveaux messages sont arrivés</string>
 
     <!-- Top-right ⋮ navigation menu (user decision 2026-12-08: replaces all
          the big navigation buttons on every page) -->
@@ -91,7 +92,7 @@
     <string name="schedule_engaged">Engagés (%1$d) : %2$s</string>
     <string name="schedule_playing">Cherche partenaire (%1$d) : %2$s</string>
 
-    <!-- Extraction (Phase 2, DeepSeek API) -->
+    <!-- Extraction (Phase 2, external LLM API — DeepSeek was the test provider) -->
     <string name="extract_title">Configuration LLM</string>
     <string name="extract_test">Tester l\'API</string>
     <string name="extract_testing">Test en cours…</string>
@@ -141,4 +142,21 @@
     <string name="diag_export_corpus">Exporter la base (corpus)</string>
     <string name="diag_clear">Vider le journal</string>
     <string name="diag_note">Le journal de diagnostic est réservé aux reprises de faisabilité : la base locale Room est le stockage principal.</string>
+
+    <!-- "À propos" (user 2026-12-09): README page + version stamp -->
+    <string name="about_title">À propos</string>
+    <string name="about_tagline">Les notifications WhatsApp de votre club, transformées en planning de présences — sur votre téléphone.</string>
+    <string name="about_sec_what">Ce que fait AVTT</string>
+    <string name="about_what_1">Écoute les notifications WhatsApp des groupes du club (avec votre accord, via l\'accès « Notifications » du système) et enregistre expéditeur, contenu et date réelle du message.</string>
+    <string name="about_what_2">Un modèle d\'IA lit les messages et en tire des intentions : engagement à venir, venue incertaine, mise à jour, annulation, demande de partenaire de jeu, annonce du club.</string>
+    <string name="about_what_3">Le Planning affiche les créneaux de la salle avec les engagés du jour et la répartition Libre / Encadré / Indisponible. La page Messages montre le flux capturé, avec recherche, filtres et statistiques.</string>
+    <string name="about_what_4">Deux moteurs au choix : LiteRT-LM (Qwen3-1.7B sur le téléphone, rien ne sort de l\'appareil) ou une API externe que vous choisissez.</string>
+    <string name="about_sec_how">Comment ça marche</string>
+    <string name="about_how_1">L\'installation apporte tout : la version complète contient le modèle intégré à l\'APK, installé tout seul au premier lancement ; la version légère le télécharge depuis huggingface.co après votre accord.</string>
+    <string name="about_how_2">Un service de premier plan garde l\'écoute vivante ; chaque notification est filtrée (WhatsApp seulement), dédupliquée, normalisée, puis stockée dans une base locale.</string>
+    <string name="about_how_3">Toutes les N minutes (réglable de 5 à 60, défaut 15, dans Paramètres), AVTT compare le nombre de messages : s\'il a changé, le LLM analyse les nouveaux ; sinon rien ne tourne.</string>
+    <string name="about_how_4">Les verdicts sont stockés dans la base et la page Planning se met à jour d\'elle-même.</string>
+    <string name="about_sec_privacy">Vos données</string>
+    <string name="about_privacy_1">Les captures vivent dans l\'application, jamais sur un serveur. Avec LiteRT-LM, aucun message ne quitte votre téléphone.</string>
+    <string name="about_privacy_2">Avec une API externe, les messages partent vers le service que vous avez choisi — un réglage que vous faites vous-même. La clé API ne quitte jamais l\'application.</string>
 </resources>

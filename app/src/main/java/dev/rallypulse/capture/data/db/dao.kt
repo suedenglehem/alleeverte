@@ -210,6 +210,10 @@ interface MessageDao {
     @Query("SELECT COUNT(*) FROM messages")
     fun observeCount(): Flow<Int>
 
+    /** One-shot count for the periodic auto-extraction change check (2026-12-09). */
+    @Query("SELECT COUNT(*) FROM messages")
+    suspend fun countNow(): Int
+
     /**
      * Retro-association: messages whose SOURCE notification has since been
      * matched to a group. Messages are created before group configuration
