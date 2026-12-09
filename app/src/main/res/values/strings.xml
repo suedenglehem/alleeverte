@@ -92,6 +92,8 @@
     <string name="schedule_engaged">Engagés (%1$d) : %2$s</string>
     <string name="schedule_playing">Cherche partenaire (%1$d) : %2$s</string>
     <string name="schedule_closed">Indisponible (%1$d) : %2$s</string>
+    <string name="band_source_title">Sources — %1$s · %2$s</string>
+    <string name="band_source_footer">Fermer</string>
 
     <!-- Extraction (Phase 2, external LLM API — DeepSeek was the test provider) -->
     <string name="extract_title">Configuration LLM</string>

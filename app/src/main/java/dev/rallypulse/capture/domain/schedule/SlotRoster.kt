@@ -80,17 +80,20 @@ object SlotRoster {
         val rawEnd = minutes(v.timeEnd)
         val end = when {
             start == null -> null
-            rawEnd == null -> start + 60
+            // "Salle occupée entièrement vendredi 20h" (Enzo, 2026-12-09): a
+            // closure stated from an hour with no end means the REST OF THE DAY.
+            rawEnd == null -> if (EventGroups.of(intent) == EventGroup.CLOSED) 1440 else start + 60
             rawEnd <= start -> 1440
             else -> rawEnd
         }
         return SlotEvent(who, intent, date, start, end, v.status, v.stampMs, v.id)
     }
 
-    /** The roster for one band. Every intent overlapping the band shows — busy
-     *  bands included (user 2026-12-09: activity cards must show their roster too). */
-    fun compute(dateIso: String, events: List<SlotEvent>, slot: ScheduleSlot): Roster {
-        val inSlot = events.filter { e ->
+    /** Events overlapping one band (the same join rule as [compute]) — exposed
+     *  for the source-message popup (user 2026-12-10: tap a band with a roster
+     *  line → see the WhatsApp message(s) that produced it). */
+    fun bandEvents(dateIso: String, events: List<SlotEvent>, slot: ScheduleSlot): List<SlotEvent> =
+        events.filter { e ->
             if (e.status == STATUS_REJECTED) return@filter false
             if (e.dateIso != dateIso) return@filter false
             // Day-wide intent (no stated time) attaches to every band of that day.
@@ -98,6 +101,11 @@ object SlotRoster {
             val en = e.endMin ?: return@filter true
             s < slot.end && en > slot.start
         }
+
+    /** The roster for one band. Every intent overlapping the band shows — busy
+     *  bands included (user 2026-12-09: activity cards must show their roster too). */
+    fun compute(dateIso: String, events: List<SlotEvent>, slot: ScheduleSlot): Roster {
+        val inSlot = bandEvents(dateIso, events, slot)
 
         val engaged = inSlot
             .filter { EventGroups.of(it.intent) == EventGroup.ENGAGED }

@@ -300,6 +300,17 @@ class CaptureRepository(context: Context) {
         if (stripped > 0 || purged > 0) {
             CaptureLog.d("sweep: $stripped notification(s) content-stripped, $purged non-club message(s) purged")
         }
+        // Retention (user 2026-12-09, explicit: "max retention time of messages,
+        // it should be 1 week. so, older messages are purged, no question"):
+        // club messages older than 7 days are deleted, and with them their
+        // extracted events and the source notifications they came from.
+        val cutoff = System.currentTimeMillis() - RETENTION_MS
+        val aged = db.messages().deleteOlderThan(cutoff)
+        val agedN = db.notifications().deleteOlderThan(cutoff)
+        val agedE = db.extractedEvents().deleteOrphans()
+        if (aged > 0 || agedN > 0) {
+            CaptureLog.d("retention: $aged message(s), $agedN notification(s), $agedE event(s) purged (> 7 jours)")
+        }
         return assigned
     }
 
@@ -438,5 +449,8 @@ class CaptureRepository(context: Context) {
             "AVTT pour RDV joueurs" to "ATTENDANCE",
             "AVTT Annonces importantes" to "ANNOUNCEMENTS",
         )
+
+        /** Message retention (user 2026-12-09): 7 days, older messages are purged. */
+        const val RETENTION_MS = 7L * 24 * 60 * 60 * 1000
     }
 }

@@ -17,18 +17,25 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rallypulse.capture.R
+import dev.rallypulse.capture.data.db.EventWithSource
 import dev.rallypulse.capture.domain.schedule.ClubSchedule
 import dev.rallypulse.capture.domain.schedule.ScheduleDay
 import dev.rallypulse.capture.domain.schedule.ScheduleSlot
@@ -86,6 +94,10 @@ fun ScheduleScreen(vm: AppViewModel, nav: NavTo) {
             )
         }
     }
+    // Source lookup for the band popup (user 2026-12-10: tap a band → the exact
+    // WhatsApp message(s) behind each roster line).
+    val eventById = remember(extracted) { extracted.associateBy { it.event.id } }
+    var tapped by remember { mutableStateOf<DayBandTap?>(null) }
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -101,15 +113,30 @@ fun ScheduleScreen(vm: AppViewModel, nav: NavTo) {
             } else {
                 // Source caption line removed (user 2026-12-08: the planning
                 // is obviously about the hall — the label is noise).
-                SchedulePages(schedule, vm.timezoneId, slotEvents)
+                SchedulePages(
+                    schedule, vm.timezoneId, slotEvents,
+                    onBandTap = { evs, dayName, slot -> tapped = DayBandTap(evs, dayName, slot) },
+                )
             }
         }
     }
+
+    tapped?.let { tap ->
+        BandSourceDialog(tap, eventById, onDismiss = { tapped = null })
+    }
 }
+
+/** What a band tap carries: the events on the tapped band + where it was tapped. */
+private data class DayBandTap(val events: List<SlotRoster.SlotEvent>, val dayName: String, val slot: ScheduleSlot)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SchedulePages(schedule: ClubSchedule, timezoneId: String, events: List<SlotRoster.SlotEvent>) {
+private fun SchedulePages(
+    schedule: ClubSchedule,
+    timezoneId: String,
+    events: List<SlotRoster.SlotEvent>,
+    onBandTap: (List<SlotRoster.SlotEvent>, String, ScheduleSlot) -> Unit,
+) {
     val zone = ZoneId.of(timezoneId)
     val today = java.time.LocalDate.now(zone)
     val startPage = schedule.todayIndex(zone)
@@ -130,6 +157,7 @@ private fun SchedulePages(schedule: ClubSchedule, timezoneId: String, events: Li
                 zone = zone,
                 dateIso = SlotRoster.upcomingDateIso(today, page),
                 events = events,
+                onBandTap = onBandTap,
             )
         }
     }
@@ -171,6 +199,7 @@ private fun DayPage(
     zone: ZoneId,
     dateIso: String,
     events: List<SlotRoster.SlotEvent>,
+    onBandTap: (List<SlotRoster.SlotEvent>, String, ScheduleSlot) -> Unit,
 ) {
     val nowMin = java.time.LocalTime.now(zone).let { it.hour * 60 + it.minute }
     val s = day.summary()
@@ -186,10 +215,16 @@ private fun DayPage(
         // Plain Column, not LazyColumn: short fixed lists, and nested
         // scrollables inside the pager crash Compose (see file KDoc).
         day.slots.forEach { slot ->
+            val bandEvents = SlotRoster.bandEvents(dateIso, events, slot)
             SlotCard(
                 slot,
                 nowMin = if (isToday) nowMin else null,
                 roster = SlotRoster.compute(dateIso, events, slot),
+                // Tapping a band that shows roster lines opens the source
+                // messages (user 2026-12-10: closures, Engagés, Envie de jouer).
+                onOpenSource = if (bandEvents.isEmpty()) null else {
+                    { onBandTap(bandEvents, day.day, slot) }
+                },
             )
         }
         // Summary chips live at the BOTTOM of the day (user 2026-12-08),
@@ -243,32 +278,52 @@ private val BlueCard = Color(0xFFBBDEFB)    // Material blue 100
 private val PinkCard = Color(0xFFFFCDD2)    // Material red 100
 private val GrayStripe = Color(0xFFE0E0E0)  // Ville de Paris stripe (light gray)
 private val RosterViolet = Color(0xFF4A148C) // dark violet 900 — all roster lines (user 2026-12-09)
+private val OrangeCard = Color(0xFFFFCC80)  // Material orange 200 — band hit by an announced closure (user 2026-12-09: "switch color of days of closure to orange")
 
-/** Card family decides the card color (shared with the chips — see domain SlotFamily). */
-private fun activityColor(family: SlotFamily): Color = when (family) {
-    SlotFamily.FREE, SlotFamily.SPORT_SANTE -> GreenCard
-    SlotFamily.COURS -> BlueCard
-    SlotFamily.ATELIER -> PinkCard
-    SlotFamily.VILLE -> GrayStripe
+/**
+ * Card family decides the card color (shared with the chips — see domain SlotFamily).
+ * A closure on the band overrides everything: orange = the hall is taken, whatever
+ * the weekly planning said about this band (user 2026-12-09, verbatim).
+ */
+private fun activityColor(family: SlotFamily, closed: Boolean = false): Color = when {
+    closed -> OrangeCard
+    family == SlotFamily.FREE || family == SlotFamily.SPORT_SANTE -> GreenCard
+    family == SlotFamily.COURS -> BlueCard
+    family == SlotFamily.ATELIER -> PinkCard
+    else -> GrayStripe
 }
 
 private const val SLOT_CARD_MIN_HEIGHT = 56    // dp as int for heightIn — compact band, nothing to print
 private const val SLOT_CARD_ROSTER_MIN_HEIGHT = 92  // only bands WITH a roster line grow (user 2026-12-09: "higher hour band where roster stuff shows")
 
 @Composable
-private fun SlotCard(slot: ScheduleSlot, nowMin: Int?, roster: SlotRoster.Roster = SlotRoster.Roster(emptyList(), emptyList())) {
+private fun SlotCard(
+    slot: ScheduleSlot,
+    nowMin: Int?,
+    roster: SlotRoster.Roster = SlotRoster.Roster(emptyList(), emptyList()),
+    onOpenSource: (() -> Unit)? = null,
+) {
+    // Tapping a band with roster lines opens the source messages (user
+    // 2026-12-10: closures, Engagés, Envie de jouer). Null on empty bands —
+    // a band with nothing to explain is not clickable.
+    fun Modifier.bandTap(): Modifier = if (onOpenSource == null) this else clickable(onClick = onOpenSource)
     val range = "${minutesLabel(slot.start)} – ${minutesLabel(slot.end)}"
     val duration = durationLabel(slot.end - slot.start)
     val live = nowMin != null && nowMin >= slot.start && nowMin < slot.end
     // Bands grow ONLY where a roster line actually prints — a day of empty
     // bands stays compact (user 2026-12-09: "all bands higher is plain stupid").
     val cardMin = (if (roster.isEmpty) SLOT_CARD_MIN_HEIGHT else SLOT_CARD_ROSTER_MIN_HEIGHT).dp
+    // An announced closure turns every band it touches ORANGE (user 2026-12-10:
+    // "switch color of days of closure to orange") — overrides family colors.
+    val closed = roster.closed.isNotEmpty()
 
     when {
         slot.kindParsed == SlotKind.RESERVED_VILLE -> Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .bandTap(),
             shape = RoundedCornerShape(6.dp),
-            color = GrayStripe,
+            color = if (closed) OrangeCard else GrayStripe,
         ) {
             Column(
                 modifier = Modifier
@@ -298,8 +353,8 @@ private fun SlotCard(slot: ScheduleSlot, nowMin: Int?, roster: SlotRoster.Roster
         }
 
         slot.availability == SlotAvailability.OPEN_SUPERVISED -> Card(
-            modifier = Modifier.fillMaxWidth().heightIn(min = cardMin),
-            colors = CardDefaults.cardColors(GreenCard),
+            modifier = Modifier.fillMaxWidth().heightIn(min = cardMin).bandTap(),
+            colors = CardDefaults.cardColors(if (closed) OrangeCard else GreenCard),
         ) {
             Column(
                 Modifier
@@ -322,8 +377,8 @@ private fun SlotCard(slot: ScheduleSlot, nowMin: Int?, roster: SlotRoster.Roster
         }
 
         slot.availability == SlotAvailability.OPEN_UNSUPERVISED -> Card(
-            modifier = Modifier.fillMaxWidth().heightIn(min = cardMin),
-            colors = CardDefaults.cardColors(GreenCard),
+            modifier = Modifier.fillMaxWidth().heightIn(min = cardMin).bandTap(),
+            colors = CardDefaults.cardColors(if (closed) OrangeCard else GreenCard),
         ) {
             Column(
                 Modifier
@@ -347,8 +402,8 @@ private fun SlotCard(slot: ScheduleSlot, nowMin: Int?, roster: SlotRoster.Roster
             // Sport Santé=green). Roster lines show here too — an intention
             // overlapping an activity band is exactly what the admin needs to
             // see (user 2026-12-09); the band grows only then (cardMin).
-            modifier = Modifier.fillMaxWidth().heightIn(min = cardMin),
-            colors = CardDefaults.cardColors(activityColor(slot.family)),
+            modifier = Modifier.fillMaxWidth().heightIn(min = cardMin).bandTap(),
+            colors = CardDefaults.cardColors(activityColor(slot.family, closed)),
         ) {
             Column(
                 Modifier
@@ -368,6 +423,77 @@ private fun SlotCard(slot: ScheduleSlot, nowMin: Int?, roster: SlotRoster.Roster
             }
         }
     }
+}
+
+/**
+ * Popup behind a tapped band (user 2026-12-10): the exact WhatsApp message(s)
+ * that produced the roster lines, plus the event each one produced. Events
+ * sharing a source message are grouped so a multi-intention message (Enzo's
+ * closure list) prints its text once. PRD §7.5: the admin must always see the
+ * exact source — nothing here is a paraphrase.
+ */
+@Composable
+private fun BandSourceDialog(
+    tap: DayBandTap,
+    eventById: Map<Long, EventWithSource>,
+    onDismiss: () -> Unit,
+) {
+    val zone = ZoneId.of("Europe/Paris")
+    val byMessage = LinkedHashMap<Long, MutableList<SlotRoster.SlotEvent>>()
+    for (e in tap.events) byMessage.getOrPut(e.id) { mutableListOf() }.add(e)
+    val hourFmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    R.string.band_source_title,
+                    tap.dayName,
+                    "${minutesLabel(tap.slot.start)} – ${minutesLabel(tap.slot.end)}",
+                ),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        },
+        text = {
+            Column(
+                Modifier
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                byMessage.forEach { (_, evs) ->
+                    val src = evs.firstNotNullOfOrNull { eventById[it.id] }
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "« ${src?.messageText?.replace("\n", " ")?.take(300) ?: "—"} »",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            (src?.messageSender ?: "—") +
+                                (src?.messageTs?.let { " · " + java.time.Instant.ofEpochMilli(it).atZone(zone).format(hourFmt) } ?: ""),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        evs.forEach { e ->
+                            Text(
+                                buildString {
+                                    append(e.intent.name)
+                                    if (e.person.isNotEmpty()) append(" · ${e.person}")
+                                    append(" · ${e.dateIso}")
+                                    e.startMin?.let { append(" ${minutesLabel(it)}") }
+                                    e.endMin?.let { append("–${minutesLabel(it)}") }
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                color = RosterViolet,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.band_source_footer)) } },
+    )
 }
 
 /**

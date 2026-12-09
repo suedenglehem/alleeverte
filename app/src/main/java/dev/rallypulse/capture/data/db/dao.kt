@@ -119,6 +119,10 @@ interface CapturedNotificationDao {
     @Query("SELECT COUNT(*) FROM captured_notifications")
     fun observeNotificationCount(): Flow<Int>
 
+    /** Retention sweep: notifications whose own age passed (see MessageDao.purgeOlderThan). */
+    @Query("DELETE FROM captured_notifications WHERE receivedAtMs < :beforeMs")
+    suspend fun deleteOlderThan(beforeMs: Long): Int
+
     @Query("DELETE FROM captured_notifications")
     suspend fun clear()
 }
@@ -198,6 +202,14 @@ interface MessageDao {
      */
     @Query("DELETE FROM messages WHERE groupId IS NULL")
     suspend fun deleteUnmatched(): Int
+
+    /**
+     * Retention (user 2026-12-09: "max retention time of messages = 1 week,
+     * older messages are purged, no question"): age is the REAL send time when
+     * known, capture time as fallback.
+     */
+    @Query("DELETE FROM messages WHERE COALESCE(messageTimestampMs, createdAtMs) < :beforeMs")
+    suspend fun deleteOlderThan(beforeMs: Long): Int
 
     /** See CapturedNotificationDao.orphanDeletedGroups — same repair for messages. */
     @Query("""
@@ -306,6 +318,10 @@ interface ExtractedEventDao {
 
     @Query("SELECT COUNT(*) FROM extracted_events")
     fun observeCount(): Flow<Int>
+
+    /** Retention cascade: verdicts whose source message was purged. */
+    @Query("DELETE FROM extracted_events WHERE messageId NOT IN (SELECT id FROM messages)")
+    suspend fun deleteOrphans(): Int
 
     @Query("DELETE FROM extracted_events")
     suspend fun clear()

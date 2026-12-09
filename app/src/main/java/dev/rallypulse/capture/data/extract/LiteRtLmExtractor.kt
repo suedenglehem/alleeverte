@@ -62,6 +62,16 @@ class LiteRtLmExtractor(context: Context) {
     @Volatile private var engine: Engine? = null
     @Volatile private var loadedModel: File? = null
 
+    /** Reasoning models answer through a chain of thought (Ministral-3,
+     *  QwQ, DeepSeek-R1…): grammar decoding starves them (2026-12-09: 0
+     *  events from 17 messages). Detected by model file NAME — the shipped
+     *  file is renamed with its family so this is deterministic. */
+    val isReasoningModel: Boolean
+        get() = loadedModel?.name?.lowercase()?.let { n ->
+            listOf("reason", "ministral", "qwq", "r1", "thinking", "o1", "o3")
+                .any { n.contains(it) }
+        } == true
+
     /** Engine init takes ~10 s on a phone — always off the main thread. */
     suspend fun loadModel(modelFile: File) = withContext(Dispatchers.IO) {
         if (!modelFile.isFile) throw DeepseekExtractor.ExtractionException("modèle introuvable : ${modelFile.name}")
@@ -73,7 +83,14 @@ class LiteRtLmExtractor(context: Context) {
         val mem = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         val needMo = modelFile.length() / 1048576
         val availMo = mem.availMem / 1048576
-        if (mem.lowMemory || availMo < needMo + 800) {
+        // Headroom rule relaxed 2026-12-09 for the 2.34 GB Ministral on an 8 GB
+        // phone: the LiteRT-LM loader MAPS the weights — file-backed pages are
+        // reclaimable and already counted in availMem, so demanding the whole
+        // fileSize + 800 Mo up front double-counts and refused a model that
+        // fits. 1.15x with a 300 Mo floor still refuses models that genuinely
+        // cannot fit (the OOM early-fail the user asked for 2026-12-08).
+        val minAvailMo = (needMo * 115 / 100).coerceAtLeast(needMo + 300)
+        if (mem.lowMemory || availMo < minAvailMo) {
             throw DeepseekExtractor.ExtractionException(
                 "mémoire insuffisante : ${availMo} Mo libres pour un modèle de ${needMo} Mo",
             )
@@ -216,14 +233,34 @@ class LiteRtLmExtractor(context: Context) {
     ): List<ValidatedEvent> {
         val ids = batch.map { it.id }
         val prompt = ExtractionPrompt.batchUserPrompt(timezoneId, batch)
+        // Reasoning models (Ministral-3, 2026-12-09) MUST think before answering
+        // (card: "works the problem step-by-step", "generous token budget").
+        // Grammar-constrained decoding forbids the chain of thought and the
+        // model collapses to {"events":[]} — 0 events from 17 messages. So for
+        // reasoning models: free-form answer with the strict JSON reminder;
+        // the parser already tolerates fences/prose/truncation.
+        if (isReasoningModel) {
+            val rawR = send(
+                engine,
+                prompt + "\nRÉPONDS UNIQUEMENT PAR LE TABLEAU JSON, RIEN D'AUTRE.",
+                batch = batch,
+                sampler = SamplerConfig(topK = 20, topP = 0.95, temperature = 0.3),
+            )
+            return try {
+                ExtractionParser.parse(extractEventsArray(rawR), ids)
+            } catch (pe: ExtractionParseException) {
+                CaptureLog.d("litertlm: reasoning free-form parse failed (raw=${rawR.length})")
+                throw pe
+            }
+        }
         val raw = send(engine, prompt, responseFormat = EVENTS_FORMAT, batch = batch)
         val payload = extractEventsArray(raw)
-        return try {
+        val got = try {
             ExtractionParser.parse(payload, ids)
         } catch (pe: ExtractionParseException) {
-            // Lengths only (no echo): 0/tiny = generation died or was refused,
-            // huge = the model rambled past the grammar. Diagnoses the
-            // 2026-12-09 "2/16 events" run without touching message content.
+            // Grammar decoding can be refused by a model whose template the
+            // runtime doesn't support; fall back to the same blunt reminder
+            // the API path uses. Never log the echo (PRD §11).
             CaptureLog.d("litertlm: parse failed (grammar on, raw=${raw.length}), retrying without grammar")
             val raw2 = send(
                 engine,
@@ -237,6 +274,20 @@ class LiteRtLmExtractor(context: Context) {
                 throw pe2
             }
         }
+        // Grammar's "empty array" attractor (2026-12-09, Enzo): under strict
+        // grammar + greedy sampling the 1.7B answers {"events":[]} for many
+        // single messages. One ungrammatical, sampled retry breaks the attractor.
+        if (got.isEmpty() && batch.size == 1) {
+            CaptureLog.d("litertlm: grammar answered empty for single msg, retrying ungrammatical")
+            val raw3 = send(
+                engine,
+                prompt + "\nRÉPONDS UNIQUEMENT PAR LE TABLEAU JSON, RIEN D'AUTRE.",
+                batch = batch,
+                sampler = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.4),
+            )
+            return runCatching { ExtractionParser.parse(extractEventsArray(raw3), ids) }.getOrDefault(got)
+        }
+        return got
     }
 
     /**
@@ -248,16 +299,20 @@ class LiteRtLmExtractor(context: Context) {
         prompt: String,
         responseFormat: ResponseFormat? = null,
         batch: List<ExtractionInput> = emptyList(),
+        sampler: SamplerConfig = SamplerConfig(topK = 1, topP = 0.9, temperature = 0.1),
     ): String {
         val convo = engine.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(ExtractionPrompt.EXTRACTION_SYSTEM),
-                samplerConfig = SamplerConfig(topK = 1, topP = 0.9, temperature = 0.1),
+                samplerConfig = sampler,
                 enableResponseFormat = true,
                 // One full event is ~180 tokens; the library default cut the
                 // array after the first object (Enzo's 3 closures arrived as 1,
-                // 2026-12-09). Ask for room proportional to the batch.
-                maxOutputToken = 1024 + batch.size * 400,
+                // 2026-12-09). Ministral-3 REASONS before answering (the card:
+                // "works the problem step-by-step", "generous token budget") —
+                // its thought tokens count here too. KV context is 4096, so cap
+                // the output below it: prompt + thought + JSON must co-fit.
+                maxOutputToken = (1024 + batch.size * 500).coerceAtMost(2400),
             ),
         )
         return try {
@@ -286,8 +341,11 @@ class LiteRtLmExtractor(context: Context) {
     private val JSON = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
     companion object {
-        /** Small models overrun their context/output more easily than the API. */
-        private const val CHUNK_SIZE = 4
+        /** Small models overrun their context/output more easily than the API.
+         *  1 per prompt since Ministral-3 (2026-12-09): its chain of thought
+         *  shares the 4096-token KV window with the answer — batching messages
+         *  starves the JSON. The per-message rescue loop does the rest. */
+        private const val CHUNK_SIZE = 1
         const val PROVIDER = "litertlm"
 
         /** Grammar schema for ResponseFormat.json: the events envelope the

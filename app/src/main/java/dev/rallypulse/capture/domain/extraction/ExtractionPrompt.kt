@@ -36,6 +36,7 @@ Règles :
 - Une fermeture annoncée = CLUB_CLOSURE (ou PARTIAL_CLOSURE si partielle) ; utilise les dates/heures annoncées.
 - IMPORTANT — « la salle est OCCUPÉE / PRISE / RÉSERVÉE » (par une personne ou un événement : « salle occupée jeudi soir par Enzo ») = INDISPONIBILITÉ : intent = PARTIAL_CLOSURE (quelques heures) ou CLUB_CLOSURE (jour entier), person = qui prend la salle (Enzo, un tournoi…), avec date/heure annoncées. JAMAIS GENERAL_ANNOUNCEMENT ni IRRELEVANT_CHAT.
 - Résolues les dates relatives (« ce soir », « demain », « samedi ») par rapport à la date/heure et au fuseau fournis pour chaque message. « ce soir » = le jour du message. Si l'interprétation du jour est ambiguë (début/fin de semaine), garde la date la plus probable ET mets requires_review = true.
+- IMPORTANT : chaque message porte « jour » = son jour de la semaine réel, calculé par le système (ex. jour:"jeudi" pour le 2026-12-10). « jeudi » dans un message = LA date dont le jour est jeudi, pas le jour du message. Exemple : message du jeudi 2026-12-10 disant « salle occupée jeudi 20h » → date_start:2026-12-10 (le même jour), PAS 2026-12-09.
 - person = l'auteur du message pour un engagement l'auteur lui-même, sauf si le message parle explicitement d'une autre personne nommée.
 - Blagues, sarcasme, réponses citées hors sujet, conversations sans rapport = IRRELEVANT_CHAT.
 - Si tu ne peux pas trancher : intent = AMBIGUOUS, requires_review = true. Ne devine jamais une date ou une personne absente du message.
@@ -69,6 +70,15 @@ data class ExtractionInput(
     fun asPromptJson(): String {
         fun esc(s: String?) = s?.replace("\\", "\\\\")?.replace("\"", "\\\"")?.replace("\n", "\\n") ?: ""
         val role = if (groupRole == "ATTENDANCE") "joueurs" else "annonces"
-        return "{id:$id,auteur:\"${esc(senderName)}\",groupe:\"$role\",date:\"$sentAtIso\",texte:\"${esc(text)}\"}"
+        // Day name computed by the SYSTEM (2026-12-09, Enzo): the 1.7B/3B models
+        // cannot derive a weekday from a date, and anchored « jeudi » to the
+        // message's own day — every closure landed one day early. Hand them
+        // the answer: jour:"jeudi".
+        val jour = runCatching {
+            java.time.LocalDate.parse(sentAtIso.take(10))
+                .dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.FRENCH)
+                .lowercase()
+        }.getOrDefault("")
+        return "{id:$id,auteur:\"${esc(senderName)}\",groupe:\"$role\",date:\"$sentAtIso\",jour:\"$jour\",texte:\"${esc(text)}\"}"
     }
 }
