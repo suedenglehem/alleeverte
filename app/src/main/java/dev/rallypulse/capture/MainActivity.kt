@@ -15,6 +15,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.rallypulse.capture.ui.ActivityScreen
 import dev.rallypulse.capture.ui.AppViewModel
 import dev.rallypulse.capture.ui.DiagnosticsScreen
+import dev.rallypulse.capture.ui.ExtractionScreen
+import dev.rallypulse.capture.ui.MembersScreen
 import dev.rallypulse.capture.ui.ScheduleScreen
 import dev.rallypulse.capture.ui.SettingsScreen
 import dev.rallypulse.capture.ui.onboarding.OnboardingScreen
@@ -74,16 +76,22 @@ fun RootScreen(vm: AppViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     var showDiagnostics by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showExtraction by remember { mutableStateOf(false) }
+    var showMembers by remember { mutableStateOf(false) }
     // Planning is the home screen (user decision 2026-12-08): open at launch,
     // the feed stays reachable via "Retour au flux" / "Planning" buttons.
     var showSchedule by remember { mutableStateOf(true) }
 
     when {
         showDiagnostics -> DiagnosticsScreen(vm, onBack = { showDiagnostics = false })
+        showExtraction -> ExtractionScreen(vm, onBack = { showExtraction = false })
+        showMembers -> MembersScreen(vm, onBack = { showMembers = false })
         showSettings -> SettingsScreen(
             vm,
             onBack = { showSettings = false },
             onOpenDiagnostics = { showDiagnostics = true },
+            onOpenExtraction = { showExtraction = true },
+            onOpenMembers = { showMembers = true },
         )
         showSchedule -> ScheduleScreen(vm, onBack = { showSchedule = false })
         !state.onboarded -> OnboardingScreen(vm)

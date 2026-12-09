@@ -19,6 +19,9 @@ object MessageDedupe {
         val packageName: String,
         val groupTitleRaw: String?,
         val senderName: String?,
+        /** Stable Android Person.key when the app provided one (identity > display name). */
+        val senderPersonKey: String? = null,
+        val senderPersonUri: String? = null,
         val text: String,
         /** Real WhatsApp send time when known (messages[].timestampMs). */
         val messageTimestampMs: Long?,

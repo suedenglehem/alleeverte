@@ -80,6 +80,21 @@ interface CapturedNotificationDao {
     """)
     suspend fun stripUnmatchedContent(): Int
 
+    /**
+     * Privacy sweep step (PRD §11): a group row can be deleted (self-notification
+     * purge, wrong group removed) while its captured rows still reference its id —
+     * an orphan groupId escapes stripUnmatchedContent/deleteUnmatched (field
+     * finding 2026-12-08: "RallyPulse — capture active" rows kept content with
+     * groupId=3 pointing at a deleted group). Nulling groupId re-orphans them
+     * into the regular unmatched sweeps below.
+     */
+    @Query("""
+        UPDATE captured_notifications
+        SET groupId = NULL
+        WHERE groupId IS NOT NULL AND groupId NOT IN (SELECT id FROM source_groups)
+    """)
+    suspend fun orphanDeletedGroups(): Int
+
     @Query("SELECT COUNT(*) FROM captured_notifications WHERE processingStatus = 'PENDING'")
     fun observePendingCount(): Flow<Int>
 
@@ -145,6 +160,10 @@ interface MessageDao {
     """)
     suspend fun upgradeToRealTimestamp(id: Long, timestampMs: Long)
 
+    /** Admin identity merge: all messages of one display name → one member. */
+    @Query("UPDATE messages SET senderMemberId = :memberId WHERE senderDisplayName = :name")
+    suspend fun setMemberBySenderName(name: String, memberId: Long)
+
     /**
      * Collapse rows already stored with the same content (group, sender, text):
      * keep the row that has a real send timestamp (or the oldest when tied),
@@ -180,6 +199,14 @@ interface MessageDao {
     @Query("DELETE FROM messages WHERE groupId IS NULL")
     suspend fun deleteUnmatched(): Int
 
+    /** See CapturedNotificationDao.orphanDeletedGroups — same repair for messages. */
+    @Query("""
+        UPDATE messages
+        SET groupId = NULL
+        WHERE groupId IS NOT NULL AND groupId NOT IN (SELECT id FROM source_groups)
+    """)
+    suspend fun orphanDeletedGroups(): Int
+
     @Query("SELECT COUNT(*) FROM messages")
     fun observeCount(): Flow<Int>
 
@@ -203,9 +230,90 @@ interface MessageDao {
     """)
     suspend fun backfillGroupFromSourceNotification(): Int
 
+    /**
+     * Extraction queue (Phase 2): club messages not yet seen by `provider`.
+     * Newest first so the freshest events appear first; bounded by caller `limit`.
+     */
+    @Query("""
+        SELECT m.* FROM messages m
+        WHERE m.groupId IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM extracted_events e
+              WHERE e.messageId = m.id AND e.provider = :provider
+          )
+        ORDER BY m.messageTimestampMs DESC
+        LIMIT :limit
+    """)
+    suspend fun forExtraction(provider: String, limit: Int): List<MessageEntity>
+
+    /** Messages joined with their group role (needed to build the prompt context). */
+    @Query("""
+        SELECT m.id AS messageId, g.role AS groupRole
+        FROM messages m JOIN source_groups g ON g.id = m.groupId
+        WHERE m.id IN (:ids)
+    """)
+    suspend fun rolesFor(ids: List<Long>): List<MessageGroupRole>
+
     @Query("DELETE FROM messages")
     suspend fun clear()
 }
+
+/** (messageId, group role) projection for extraction context. */
+data class MessageGroupRole(val messageId: Long, val groupRole: String)
+
+@Dao
+interface ExtractedEventDao {
+    @Insert
+    suspend fun insert(event: ExtractedEventEntity): Long
+
+    /** Replace-on-rerun: one stored event per (message, provider+model). */
+    @Query("DELETE FROM extracted_events WHERE messageId = :messageId AND provider = :provider")
+    suspend fun deleteForMessage(messageId: Long, provider: String)
+
+    @Query("SELECT * FROM extracted_events ORDER BY extractedAtMs DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<ExtractedEventEntity>>
+
+    /** Events with their source message (review UI: PRD §7.5 — show the exact source message). */
+    @Query("""
+        SELECT e.*, m.text AS messageText, m.senderDisplayName AS messageSender,
+               m.messageTimestampMs AS messageTs
+        FROM extracted_events e LEFT JOIN messages m ON m.id = e.messageId
+        ORDER BY e.extractedAtMs DESC, e.id DESC
+        LIMIT :limit
+    """)
+    fun observeRecentWithSource(limit: Int): Flow<List<EventWithSource>>
+
+    /** Oldest-of-the-needing-review first, low confidence on top. */
+    @Query("""
+        SELECT e.*, m.text AS messageText, m.senderDisplayName AS messageSender,
+               m.messageTimestampMs AS messageTs
+        FROM extracted_events e LEFT JOIN messages m ON m.id = e.messageId
+        WHERE e.requiresReview = 1 AND e.humanStatus = 'UNREVIEWED'
+        ORDER BY e.confidence ASC
+        LIMIT :limit
+    """)
+    fun observeNeedsReviewWithSource(limit: Int): Flow<List<EventWithSource>>
+
+    @Query("SELECT * FROM extracted_events WHERE messageId = :messageId AND provider = :provider")
+    suspend fun forMessage(messageId: Long, provider: String): List<ExtractedEventEntity>
+
+    @Query("UPDATE extracted_events SET humanStatus = :status WHERE id = :id")
+    suspend fun setHumanStatus(id: Long, status: String)
+
+    @Query("SELECT COUNT(*) FROM extracted_events")
+    fun observeCount(): Flow<Int>
+
+    @Query("DELETE FROM extracted_events")
+    suspend fun clear()
+}
+
+/** An extracted event joined with its source message for the review UI (PRD §7.5). */
+data class EventWithSource(
+    @androidx.room.Embedded val event: ExtractedEventEntity,
+    val messageText: String?,
+    val messageSender: String?,
+    val messageTs: Long?,
+)
 
 @Dao
 interface MemberDao {
@@ -217,7 +325,57 @@ interface MemberDao {
 
     @Query("SELECT * FROM members WHERE LOWER(canonicalName) = LOWER(:name) LIMIT 1")
     suspend fun findByCanonicalName(name: String): MemberEntity?
+
+    /** Stable-notification-identity lookup — beats name matching when present. */
+    @Query("SELECT * FROM members WHERE personKey = :key LIMIT 1")
+    suspend fun findByPersonKey(key: String): MemberEntity?
+
+    @Query("UPDATE members SET personKey = :key, personUri = :uri, identityConfidence = :confidence WHERE id = :id")
+    suspend fun attachPersonIdentity(id: Long, key: String?, uri: String?, confidence: Double)
+
+    @Query("UPDATE members SET canonicalName = :name WHERE id = :id")
+    suspend fun rename(id: Long, name: String)
+
+    @Query("UPDATE members SET aliasesJson = :json WHERE id = :id")
+    suspend fun setAliases(id: Long, json: String)
+
+    @Query("DELETE FROM members WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    /**
+     * Privacy self-heal (2026-12-08 incident): early field runs stored senders
+     * from NON-club chats before the strict group gate existed. Later privacy
+     * passes purged those message rows, but member rows survived — including
+     * the owner's family contacts. A member is safe from this delete when the
+     * admin created/confirmed it (identityConfidence > 0) or it carries a
+     * stable person key, or some club message still references it.
+     */
+    @Query("""
+        DELETE FROM members
+        WHERE identityConfidence <= 0.0 AND personKey IS NULL
+          AND id NOT IN (
+              SELECT DISTINCT senderMemberId FROM messages WHERE senderMemberId IS NOT NULL
+          )
+    """)
+    suspend fun deleteUnreferencedAutoCreated(): Int
+
+    /** Display names seen on messages, with the member they resolved to (identity UI). */
+    @Query("""
+        SELECT senderDisplayName AS displayName, COUNT(*) AS messageCount, senderMemberId AS memberId
+        FROM messages
+        WHERE senderDisplayName IS NOT NULL AND senderDisplayName != ''
+        GROUP BY senderDisplayName, senderMemberId
+        ORDER BY messageCount DESC
+    """)
+    fun observeObservedSenders(): Flow<List<ObservedSender>>
 }
+
+/** One display name seen on captured messages + how many messages, and its member link. */
+data class ObservedSender(
+    val displayName: String,
+    val messageCount: Int,
+    val memberId: Long?,
+)
 
 @Dao
 interface ProcessingRunDao {

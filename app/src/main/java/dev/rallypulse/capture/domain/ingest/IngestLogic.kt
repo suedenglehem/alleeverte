@@ -37,6 +37,8 @@ object IngestLogic {
                 packageName = pkg,
                 groupTitleRaw = record.conversationTitle ?: record.title,
                 senderName = m.senderName,
+                senderPersonKey = m.senderPersonKey,
+                senderPersonUri = m.senderPersonUri,
                 text = text,
                 messageTimestampMs = m.timestampMs,
                 summaryOnly = false,

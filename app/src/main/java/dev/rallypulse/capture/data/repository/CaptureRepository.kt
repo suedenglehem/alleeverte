@@ -4,15 +4,20 @@ import android.content.Context
 import dev.rallypulse.capture.capture.CaptureRecord
 import dev.rallypulse.capture.capture.PayloadKind
 import dev.rallypulse.capture.data.db.CapturedNotificationEntity
+import dev.rallypulse.capture.data.db.ExtractedEventEntity
 import dev.rallypulse.capture.data.db.MessageEntity
 import dev.rallypulse.capture.data.db.RallyPulseDatabase
 import dev.rallypulse.capture.data.db.SourceGroupEntity
 import dev.rallypulse.capture.domain.dedupe.MessageDedupe
+import dev.rallypulse.capture.domain.extraction.ValidatedEvent
 import dev.rallypulse.capture.domain.ingest.IngestLogic
 import dev.rallypulse.capture.domain.normalize.GroupTitleNormalizer
 import dev.rallypulse.capture.data.db.MemberEntity
 import dev.rallypulse.capture.util.CaptureLog
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 
 /**
  * Phase 1 ingest repository: notification → CapturedNotification (once, by
@@ -117,7 +122,7 @@ class CaptureRepository(context: Context) {
                 dedupeKey = key,
                 groupId = msgGroupId,
                 senderDisplayName = m.senderName,
-                senderMemberId = m.senderName?.let { resolveMemberId(it) },
+                senderMemberId = resolveMemberId(m),
                 messageTimestampMs = m.messageTimestampMs ?: m.postTimeMs,
                 timestampIsFallback = m.summaryOnly || m.messageTimestampMs == null,
                 text = m.text,
@@ -153,18 +158,40 @@ class CaptureRepository(context: Context) {
         )
     }
 
-    private suspend fun resolveMemberId(senderName: String): Long? {
-        val name = senderName.trim()
-        if (name.isEmpty()) return null
-        db.members().findByCanonicalName(name)?.let { return it.id }
-        // Auto-created with identityConfidence 0: sender identity is NOT trusted
-        // from a display name (PRD 7.1 — never merge on similar names).
-        return db.members().insert(
-            MemberEntity(
-                canonicalName = name,
-                identityConfidence = 0.0,
-            ),
-        )
+    /**
+     * Member identity for one logical message. Priority (user decision
+     * 2026-12-08: use every identity signal the notification exposes):
+     *  1. Android Person.key — stable per sender when WhatsApp provides it;
+     *     the same key is the same person even under a different display name.
+     *  2. Exact display-name match against existing members.
+     *  3. Auto-create a member (identityConfidence 0 = admin must confirm;
+     *     two same-name senders merge only on the key, never on name similarity).
+     * Attaching the key on a name-matched member UPGRADES identityConfidence —
+     * that's the signal that "Julie 🏓" and "Julie" are one person.
+     */
+    private suspend fun resolveMemberId(m: MessageDedupe.LogicalMessage): Long? {
+        val personKey = m.senderPersonKey?.trim()?.takeIf { it.isNotEmpty() }
+        // Invisible characters make a display name unmatchable and render it as
+        // an empty chip in the UI (2026-12-08) — sanitize before identity use.
+        val name = GroupTitleNormalizer.sanitizeSenderName(m.senderName).orEmpty()
+        val existing = personKey?.let { db.members().findByPersonKey(it) }
+            ?: name.takeIf { it.isNotEmpty() }?.let { db.members().findByCanonicalName(it) }
+        val memberId = existing?.id
+            ?: name.takeIf { it.isNotEmpty() }?.let {
+                // Auto-created with identityConfidence 0: display-name identity is
+                // not trusted until the admin confirms it (PRD 7.1).
+                db.members().insert(MemberEntity(canonicalName = it, identityConfidence = 0.0))
+            }
+            ?: return null
+        if (personKey != null && existing?.personKey != personKey) {
+            db.members().attachPersonIdentity(
+                id = memberId,
+                key = personKey,
+                uri = m.senderPersonUri?.trim()?.takeIf { it.isNotEmpty() },
+                confidence = 0.9,
+            )
+        }
+        return memberId
     }
 
     /**
@@ -234,6 +261,22 @@ class CaptureRepository(context: Context) {
         var removed = 0
         for (key in selfKeys) removed += db.sourceGroups().deleteByMatchKey(key)
         if (removed > 0) CaptureLog.d("sweep: $removed self-notification group(s) deleted")
+        // Rows pointing at a since-deleted group are invisible to the unmatched
+        // sweeps below (their groupId is non-NULL), so content would survive the
+        // removal of a group. Re-orphan them first (PRD §11).
+        val orphanedN = db.notifications().orphanDeletedGroups()
+        val orphanedM = db.messages().orphanDeletedGroups()
+        if (orphanedN > 0 || orphanedM > 0) {
+            CaptureLog.d("sweep: $orphanedN notification(s), $orphanedM message(s) re-orphaned (deleted group)")
+        }
+        // Members self-heal (2026-12-08 incident): senders auto-created from
+        // non-club chats during early field runs outlived the message purge.
+        // Delete auto-created members no club message references anymore; admin
+        // entries (confidence > 0) and key-identified members are never touched.
+        val memberPurge = db.members().deleteUnreferencedAutoCreated()
+        if (memberPurge > 0) {
+            CaptureLog.d("sweep: $memberPurge stale auto-created member(s) purged")
+        }
         var assigned = 0
         val groups = db.sourceGroups().all().filter { it.enabled }
         CaptureLog.d("sweep: ${groups.size} enabled group(s) loaded")
@@ -261,6 +304,89 @@ class CaptureRepository(context: Context) {
     }
 
     fun observeRecentMessages(limit: Int = 60) = db.messages().observeRecent(limit)
+
+    // ---- Phase 2: extraction ----
+
+    /** Club messages not yet extracted by `provider`, newest first. */
+    suspend fun messagesForExtraction(provider: String, limit: Int) =
+        db.messages().forExtraction(provider, limit)
+
+    suspend fun groupRolesFor(messageIds: List<Long>) = db.messages().rolesFor(messageIds)
+
+    /** Replace-on-rerun so a re-run with the same provider updates verdicts. */
+    suspend fun storeExtraction(events: List<ValidatedEvent>, provider: String, modelId: String?) {
+        val now = System.currentTimeMillis()
+        db.extractedEvents().apply {
+            for (e in events) {
+                deleteForMessage(e.messageId, provider)
+                insert(
+                    ExtractedEventEntity(
+                        messageId = e.messageId,
+                        intent = e.intent.name,
+                        intentRaw = e.intentRaw,
+                        person = e.person,
+                        dateStart = e.dateStart,
+                        timeStart = e.timeStart,
+                        timeEnd = e.timeEnd,
+                        confidence = e.confidence,
+                        requiresReview = e.requiresReview,
+                        reason = e.reason,
+                        provider = provider,
+                        modelId = modelId,
+                        extractedAtMs = now,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun observeExtractedEvents(limit: Int = 80) = db.extractedEvents().observeRecentWithSource(limit)
+
+    // ---- Members (identity registry) ----
+
+    /** Display names seen on messages + which member they resolved to. */
+    fun observeObservedSenders() = db.members().observeObservedSenders()
+
+    suspend fun allMembers() = db.members().all()
+
+    suspend fun addMember(canonicalName: String, aliases: List<String> = emptyList()): Long =
+        db.members().insert(
+            // Admin-declared identity is confirmed by definition (confidence 1.0)
+            // — the privacy sweep never deletes it.
+            MemberEntity(
+                canonicalName = canonicalName.trim(),
+                aliasesJson = encodeAliases(aliases),
+                identityConfidence = 1.0,
+            ),
+        )
+
+    suspend fun setMemberAliases(id: Long, aliases: List<String>) =
+        db.members().setAliases(id, encodeAliases(aliases))
+
+    suspend fun renameMember(id: Long, name: String) = db.members().rename(id, name.trim())
+
+    suspend fun deleteMember(id: Long) = db.members().delete(id)
+
+    private fun encodeAliases(aliases: List<String>): String =
+        Json.encodeToString(
+            ListSerializer(String.serializer()),
+            aliases.map { it.trim() }.filter { it.isNotEmpty() },
+        )
+
+    /** Link every message carrying [displayName] to member [memberId] (admin merge). */
+    suspend fun linkSenderNameToMember(displayName: String, memberId: Long) {
+        db.messages().setMemberBySenderName(displayName, memberId)
+    }
+
+    /** Wipe all stored extraction results so a re-run reclassifies everything. */
+    suspend fun clearExtractionResults() = db.extractedEvents().clear()
+
+    fun observeEventsNeedingReview(limit: Int = 30) = db.extractedEvents().observeNeedsReviewWithSource(limit)
+
+    suspend fun reviewEvent(id: Long, accepted: Boolean) =
+        db.extractedEvents().setHumanStatus(id, if (accepted) "ACCEPTED" else "REJECTED")
+
+    fun observeEventCount() = db.extractedEvents().observeCount()
 
     fun observeObservedTitles(limit: Int = 20) = db.notifications().observeObservedTitles(limit)
 

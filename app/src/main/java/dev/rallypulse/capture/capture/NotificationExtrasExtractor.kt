@@ -127,8 +127,11 @@ object NotificationExtrasExtractor {
                 Notification.MessagingStyle.Message.getMessagesFromBundleArray(raw)
                     ?.filterNotNull()
                     ?.map { m ->
+                        val person = runCatching { m.senderPerson }.getOrNull()
                         CapturedMessage(
                             senderName = extractSenderName(m),
+                            senderPersonKey = runCatching { person?.key }.getOrNull(),
+                            senderPersonUri = runCatching { person?.uri?.toString() }.getOrNull(),
                             text = runCatching { m.text?.toString() }.getOrNull(),
                             timestampMs = runCatching { m.timestamp }.getOrNull(),
                         )
@@ -149,14 +152,26 @@ object NotificationExtrasExtractor {
     private fun decodeMessageBundle(bundle: Bundle): CapturedMessage? = runCatching {
         val text = bundle.getCharSequence("text")?.toString()
         val timestamp = runCatching { bundle.getLong("time") }.getOrNull()
+        var key: String? = null
+        var uri: String? = null
         val sender = bundle.getCharSequence("sender")?.toString()
             ?: runCatching {
                 // Person serialized as a sub-bundle under "sender".
                 val person = bundle.getBundle("sender") ?: return@runCatching null
+                // AOSP Person stores its fields flat in its own bundle: stable
+                // identity (if WhatsApp set one) lives in "key" / "uri".
+                key = person.getString("key")
+                uri = person.getString("uri")
                 person.getCharSequence("name")?.toString()
                     ?: person.getCharSequence("android.name")?.toString()
             }.getOrNull()
-        CapturedMessage(senderName = sender, text = text, timestampMs = timestamp)
+        CapturedMessage(
+            senderName = sender,
+            senderPersonKey = key,
+            senderPersonUri = uri,
+            text = text,
+            timestampMs = timestamp,
+        )
     }.getOrNull()
 
     private fun extractSenderName(m: Notification.MessagingStyle.Message): String? {

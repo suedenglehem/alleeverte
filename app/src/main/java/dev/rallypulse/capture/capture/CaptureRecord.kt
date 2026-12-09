@@ -65,6 +65,14 @@ data class CapturedMessage(
     val senderName: String? = null,
     val text: String? = null,
     val timestampMs: Long? = null,
+    /**
+     * Android Person.key — an app-provided stable per-sender identifier
+     * (WhatsApp may set it; when present it beats display-name matching,
+     * which cannot separate two members sharing a nickname).
+     */
+    val senderPersonKey: String? = null,
+    /** Android Person.uri when present (contact lookup hint, never used for network). */
+    val senderPersonUri: String? = null,
 )
 
 /**

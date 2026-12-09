@@ -76,6 +76,29 @@
     <string name="schedule_legend_unsupervised">Ouvert sans responsable</string>
     <string name="schedule_legend_indispo">Indisponible (Ville / activité)</string>
 
+    <!-- Extraction (Phase 2, DeepSeek API) -->
+    <string name="extract_title">Configuration LLM</string>
+    <string name="extract_test">Tester l\'API</string>
+    <string name="extract_testing">Test en cours…</string>
+    <string name="extract_config_title">API DeepSeek</string>
+    <string name="extract_api_key">Clé API</string>
+    <string name="extract_show_key">Afficher</string>
+    <string name="extract_hide_key">Masquer</string>
+    <string name="extract_advanced">Avancé (URL, modèle)</string>
+    <string name="extract_save_config">Enregistrer</string>
+    <string name="extract_litert">LiteRT-LM</string>
+    <string name="extract_litert_hint">Exécuter le LLM sur l\'appareil</string>
+    <string name="extract_litert_soon">LiteRT-LM : backend local pas encore installé sur cet appareil (modèle .litertlm à ajouter).</string>
+    <string name="extract_run">Extraire (%1$d en attente)</string>
+    <string name="extract_rerun">Ré-extraire</string>
+    <string name="extract_group_engaged">Engagés</string>
+    <string name="extract_group_playing">Envie de jouer</string>
+    <string name="extract_group_other">Autres</string>
+    <string name="extract_running">Extraction en cours…</string>
+    <string name="extract_review_header">%1$d événement(s) à vérifier</string>
+    <string name="extract_accept">Valider</string>
+    <string name="extract_reject">Rejeter</string>
+
     <!-- Diagnostics (Phase 0 reruns) -->
     <string name="diag_title">Diagnostic de capture</string>
     <string name="diag_toggle">Journal JSON-lines (diagnostic)</string>

@@ -1,0 +1,73 @@
+package dev.rallypulse.capture.domain.extraction
+
+/**
+ * Single source of truth for extraction prompting (PRD §6.2 taxonomy, §6.3 schema).
+ * Shared by every backend (DeepSeek API now, LiteRT-LM later) so both are
+ * evaluated on the identical contract. Output is a JSON array — one object per
+ * input message, keyed by message_id — and nothing else.
+ */
+object ExtractionPrompt {
+
+    const val EXTRACTION_SYSTEM = """Tu es un extracteur d'événements pour un club de tennis de table.
+On te donne des messages WhatsApp (français) provenant de deux groupes : un groupe de joueurs (présences) et un groupe d'annonces du club.
+Pour CHAQUE message, renvoie UN objet JSON. Réponds UNIQUEMENT par un tableau JSON valide, sans texte avant ni après, sans Markdown.
+
+Objet :
+{
+  "message_id": <id fourni>,
+  "intent": "ATTENDANCE_COMMITMENT" | "ATTENDANCE_TENTATIVE" | "ATTENDANCE_UPDATE" | "ATTENDANCE_CANCELLATION" | "ASKING_WHO_IS_COMING" | "WANT_TO_PLAY" | "CLUB_CLOSURE" | "PARTIAL_CLOSURE" | "OPENING_HOURS_CHANGE" | "SPECIAL_OPENING" | "GENERAL_ANNOUNCEMENT" | "IRRELEVANT_CHAT" | "AMBIGUOUS",
+  "person": "<nom de la personne concernée ou null>",
+  "date_start": "<AAAA-MM-JJ ou null>",
+  "time_start": "<HH:MM 24h ou null>",
+  "time_end": "<HH:MM 24h ou null>",
+  "confidence": <0.0 à 1.0>,
+  "requires_review": <true|false>,
+  "reason": "<une phrase en français>"
+}
+
+Règles :
+- Une question générale sur les présences (« Qui vient ce soir ? », « Vous êtes combien ? ») n'est JAMAIS un engagement : intent = ASKING_WHO_IS_COMING, person = null, dates null.
+- IMPORTANT — deux groupes distincts à suivre :
+  1) Les gens qui s'ENGAGENT à venir : ATTENDANCE_COMMITMENT / ATTENDANCE_TENTATIVE / ATTENDANCE_UPDATE / ATTENDANCE_CANCELLATION.
+  2) Les gens qui veulent JOUER AVEC QUEQU'UN : intent = WANT_TO_PLAY. Exemples : « Quelqu'un pour jouer en double ? », « Je cherche un partenaire pour 20h », « Marco, tu joues avec moi ? », « Dispo pour une partie ce soir ? ». Ici person = l'auteur (ou la personne nommée visée), et renseigne date/heure si données. WANT_TO_PLAY n'est PAS un engagement à venir : ne le classe jamais en ATTENDANCE_COMMITMENT.
+- Une intention hésitante (« peut-être », « je essayerai », « si je peux ») = ATTENDANCE_TENTATIVE, pas un engagement.
+- « Finalement plutôt 19h que 18h » = ATTENDANCE_UPDATE (person = l'auteur).
+- Une annulation (« je ne peux plus venir ») = ATTENDANCE_CANCELLATION.
+- Une fermeture annoncée = CLUB_CLOSURE (ou PARTIAL_CLOSURE si partielle) ; utilise les dates/heures annoncées.
+- Résolues les dates relatives (« ce soir », « demain », « samedi ») par rapport à la date/heure et au fuseau fournis pour chaque message. « ce soir » = le jour du message. Si l'interprétation du jour est ambiguë (début/fin de semaine), garde la date la plus probable ET mets requires_review = true.
+- person = l'auteur du message pour un engagement l'auteur lui-même, sauf si le message parle explicitement d'une autre personne nommée.
+- Blagues, sarcasme, réponses citées hors sujet, conversations sans rapport = IRRELEVANT_CHAT.
+- Si tu ne peux pas trancher : intent = AMBIGUOUS, requires_review = true. Ne devine jamais une date ou une personne absente du message.
+- confidence : élevé si c'est explicite et non ambigu ; mets requires_review = true si confidence < 0.7 ou si la date a été déduite d'une expression relative.
+
+Exemples :
+Message {id:1, auteur:"Pierre", date:"2026-12-08T18:20:00+01:00", texte:"Je viens ce soir vers 19h."}
+→ [{"message_id":1,"intent":"ATTENDANCE_COMMITMENT","person":"Pierre","date_start":"2026-12-08","time_start":"19:00","time_end":null,"confidence":0.9,"requires_review":false,"reason":"Engagement explicite pour ce soir vers 19h"}]
+Message {id:2, auteur:"Marie", date:"2026-12-08T18:22:00+01:00", texte:"Qui vient ce soir ?"}
+→ [{"message_id":2,"intent":"ASKING_WHO_IS_COMING","person":null,"date_start":null,"time_start":null,"time_end":null,"confidence":0.95,"requires_review":false,"reason":"Question, pas un engagement"}]
+Message {id:3, auteur:"Club", date:"2026-12-08T19:00:00+01:00", texte:"Le club sera fermé demain."}
+→ [{"message_id":3,"intent":"CLUB_CLOSURE","person":null,"date_start":"2026-12-09","time_start":null,"time_end":null,"confidence":0.9,"requires_review":false,"reason":"Fermeture annoncée pour le lendemain"}]"""
+
+    /** One user-turn per batch: timestamped context first, then the messages. */
+    fun batchUserPrompt(timezoneId: String, batch: List<ExtractionInput>): String = buildString {
+        appendLine("Fuseau horaire du club : $timezoneId.")
+        appendLine("Extrais un objet JSON par message. Messages :")
+        appendLine(batch.joinToString(",\n") { it.asPromptJson() })
+    }
+}
+
+/** One message to extract from. `id` is echoed back; `sentAtIso` anchors relative dates. */
+data class ExtractionInput(
+    val id: Long,
+    val senderName: String?,
+    val groupRole: String, // "ATTENDANCE" | "ANNOUNCEMENTS" — tells the model which group type
+    val sentAtIso: String,
+    val text: String,
+) {
+    /** Compact JSON per message — keep keys short to save tokens on a ~1B model later. */
+    fun asPromptJson(): String {
+        fun esc(s: String?) = s?.replace("\\", "\\\\")?.replace("\"", "\\\"")?.replace("\n", "\\n") ?: ""
+        val role = if (groupRole == "ATTENDANCE") "joueurs" else "annonces"
+        return "{id:$id,auteur:\"${esc(senderName)}\",groupe:\"$role\",date:\"$sentAtIso\",texte:\"${esc(text)}\"}"
+    }
+}

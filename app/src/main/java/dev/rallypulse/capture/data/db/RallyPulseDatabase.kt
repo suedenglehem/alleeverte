@@ -16,8 +16,9 @@ import androidx.room.RoomDatabase
         MessageEntity::class,
         MemberEntity::class,
         ProcessingRunEntity::class,
+        ExtractedEventEntity::class,
     ],
-    version = 2,
+    version = 4,
     exportSchema = true,
 )
 abstract class RallyPulseDatabase : RoomDatabase() {
@@ -27,6 +28,7 @@ abstract class RallyPulseDatabase : RoomDatabase() {
     abstract fun messages(): MessageDao
     abstract fun members(): MemberDao
     abstract fun processingRuns(): ProcessingRunDao
+    abstract fun extractedEvents(): ExtractedEventDao
 
     companion object {
         const val NAME = "rallypulse.db"
@@ -44,6 +46,51 @@ abstract class RallyPulseDatabase : RoomDatabase() {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 addColumnIfMissing(db, "captured_notifications", "observedTitleRaw", "TEXT")
                 addColumnIfMissing(db, "captured_notifications", "observedTitleKey", "TEXT")
+            }
+        }
+
+        /**
+         * v2 → v3: Phase 2 extraction store. Plain CREATE (no column changes on
+         * existing tables) — a new table only, so the migration is trivially safe.
+         */
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS extracted_events (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        messageId INTEGER NOT NULL,
+                        intent TEXT NOT NULL,
+                        intentRaw TEXT NOT NULL,
+                        person TEXT,
+                        dateStart TEXT,
+                        timeStart TEXT,
+                        timeEnd TEXT,
+                        confidence REAL NOT NULL,
+                        requiresReview INTEGER NOT NULL,
+                        reason TEXT,
+                        provider TEXT NOT NULL,
+                        modelId TEXT,
+                        extractedAtMs INTEGER NOT NULL,
+                        humanStatus TEXT NOT NULL DEFAULT 'UNREVIEWED'
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_extracted_events_messageId ON extracted_events(messageId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_extracted_events_requiresReview ON extracted_events(requiresReview)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_extracted_events_intent ON extracted_events(intent)")
+            }
+        }
+
+        /**
+         * v3 → v4: stable sender identity on members (user decision 2026-12-08:
+         * bend the PRD, take every identity signal the notification exposes).
+         * Plain ADD COLUMN via the idempotent helper — existing rows keep working.
+         */
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                addColumnIfMissing(db, "members", "personKey", "TEXT")
+                addColumnIfMissing(db, "members", "personUri", "TEXT")
             }
         }
 
@@ -67,8 +114,10 @@ abstract class RallyPulseDatabase : RoomDatabase() {
 
         fun get(context: Context): RallyPulseDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, RallyPulseDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2)
-                .fallbackToDestructiveMigration() // Phase 1 pre-release only; replaced by real migrations from v2 on.
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                // No destructive fallback: a schema miss must crash loudly in dev
+                // rather than silently wipe the club corpus (2026-12-08: corpus is
+                // precious — re-collection costs days of passive capture).
                 .build()
                 .also { instance = it }
         }
