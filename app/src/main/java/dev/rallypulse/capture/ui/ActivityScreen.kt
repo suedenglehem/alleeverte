@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,23 +62,24 @@ data class MessageEvents(
  * Join extracted events onto messages (pure, testable). REJECTED events never
  * count (PRD §7.5 — same rule as SlotRoster).
  */
-fun countEventsPerMessage(events: List<EventWithSource>): Map<Long, MessageEvents> =
-    events.asSequence()
-        .filter { it.event.humanStatus != SlotRoster.STATUS_REJECTED }
-        .groupBy { it.event.messageId }
-        .mapValues { (_, evs) ->
-            val g = evs.groupingBy { e ->
-                val intent = IntentType.entries.firstOrNull { it.name == e.event.intent }
-                if (intent != null) EventGroups.of(intent) else EventGroup.OTHER
-            }.eachCount()
-            MessageEvents(
-                total = evs.size,
-                engaged = g[EventGroup.ENGAGED] ?: 0,
-                playing = g[EventGroup.PLAYING] ?: 0,
-                other = g[EventGroup.OTHER] ?: 0,
-            )
+fun countEventsPerMessage(events: List<EventWithSource>): Map<Long, MessageEvents> {
+    val map = HashMap<Long, MessageEvents>()
+    for (e in events) {
+        if (e.event.humanStatus == SlotRoster.STATUS_REJECTED) continue // PRD §7.5
+        val intent = IntentType.entries.firstOrNull { it.name == e.event.intent }
+        val group = if (intent != null) EventGroups.of(intent) else EventGroup.OTHER
+        // Plain accumulation, no groupingBy: its inlined lambda crashes this
+        // toolchain's Kotlin incremental compiler ("Couldn't load KotlinClass"
+        // on the generated class, 2026-12-08 — hit twice).
+        val prev = map[e.event.messageId] ?: MessageEvents(0, 0, 0, 0)
+        map[e.event.messageId] = when (group) {
+            EventGroup.ENGAGED -> prev.copy(total = prev.total + 1, engaged = prev.engaged + 1)
+            EventGroup.PLAYING -> prev.copy(total = prev.total + 1, playing = prev.playing + 1)
+            EventGroup.OTHER -> prev.copy(total = prev.total + 1, other = prev.other + 1)
         }
-        .toMap()
+    }
+    return map
+}
 
 /**
  * Activity feed, mock design (2026-12-08): header + gear nav, health banner,
@@ -84,6 +87,7 @@ fun countEventsPerMessage(events: List<EventWithSource>): Map<Long, MessageEvent
  * (Tous / Événements non extraits / Engagés / Envie de jouer / Autres),
  * message cards each carrying an "N évt." badge.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ActivityScreen(
     vm: AppViewModel,
@@ -119,10 +123,11 @@ fun ActivityScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                // Filter pills (mock: Tous / non extraits / engagés / jouer / autres)
-                Row(
+                // Filter pills (mock: wrap to a second line — FlowRow, 2026-12-08)
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     FeedFilter.entries.forEach { f ->
                         val sel = filters.contains(f)

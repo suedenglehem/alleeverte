@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">RallyPulse</string>
-    <string name="listener_label">RallyPulse — capture des notifications du club</string>
+    <string name="app_name">AVTT</string>
+    <string name="listener_label">AVTT — capture des notifications du club</string>
 
     <!-- Keep-alive foreground notification -->
     <string name="keepalive_channel">Capture en cours</string>
-    <string name="keepalive_title">RallyPulse — capture active</string>
+    <string name="keepalive_title">AVTT — capture active</string>
     <string name="keepalive_text">L\'application reste éveillée pour observer les notifications des groupes du club. Ouvrez-l\'a pour voir le flux.</string>
 
     <!-- Onboarding: welcome + honest capture disclosure (PRD 9.5 / 17.2) -->
-    <string name="onboarding_welcome_title">Bienvenue dans RallyPulse</string>
-    <string name="onboarding_welcome_body">RallyPulse observe les notifications de vos groupes WhatsApp pour reconstituer les présences et les fermetures.\n\nLa capture est à meilleure effort : les groupes mis en sourdine, le mode Ne pas déranger et les coupures système produisent des trous. RallyPulse ne promet JAMAIS une capture complète, et vous montre quand la capture est dégradée.</string>
+    <string name="onboarding_welcome_title">Bienvenue dans AVTT</string>
+    <string name="onboarding_welcome_body">AVTT observe les notifications de vos groupes WhatsApp pour reconstituer les présences et les fermetures.\n\nLa capture est à meilleure effort : les groupes mis en sourdine, le mode Ne pas déranger et les coupures système produisent des trous. AVTT ne promet JAMAIS une capture complète, et vous montre quand la capture est dégradée.</string>
     <string name="onboarding_continue">Continuer</string>
 
     <!-- Notification access (PRD 5.2) -->
     <string name="onboarding_perm_title">Autoriser l’accès aux notifications</string>
-    <string name="onboarding_perm_body">Android doit autoriser RallyPulse à lire les notifications. Ouvrez les paramètres système, activez RallyPulse, puis revenez ici : l’état est vérifié en direct.\n\nRallyPulse ne lit que les notifications WhatsApp du club, les stocke sur votre téléphone et ne les envoie nulle part (l’application n’a pas d’accès réseau).</string>
+    <string name="onboarding_perm_body">Android doit autoriser AVTT à lire les notifications. Ouvrez les paramètres système, activez AVTT, puis revenez ici : l’état est vérifié en direct.\n\nAVTT ne lit que les notifications WhatsApp du club, les stocke sur votre téléphone et ne les envoie nulle part (l’application n’a pas d’accès réseau).</string>
     <string name="onboarding_perm_button">Ouvrir les paramètres système</string>
     <string name="onboarding_perm_verified">Accès vérifié</string>
     <string name="onboarding_perm_missing">Accès non accordé pour l’instant</string>
@@ -33,7 +33,7 @@
 
     <!-- EMUI / battery exemption guidance (Phase 0 field finding) -->
     <string name="onboarding_emui_title">Empêcher le téléphone de couper la capture</string>
-    <string name="onboarding_emui_body">Sur Huawei/EMUI (et certains autres constructeurs), le système tue les applications en arrière-plan : la capture s’arrête sans prévenir.\n\nRéglez : Paramètres → Batterie → Lancement d’application → RallyPulse → Manuel, puis activez Auto-lancement, Lancement en arrière-plan et Fenêtre d’animation.\n\nNote : après un redémarrage, l’autorisation reste accordée mais l’écouteur n’est relancé qu’au démarrage de RallyPulse — un trou de capture est possible jusqu’à là.</string>
+    <string name="onboarding_emui_body">Sur Huawei/EMUI (et certains autres constructeurs), le système tue les applications en arrière-plan : la capture s’arrête sans prévenir.\n\nRéglez : Paramètres → Batterie → Lancement d’application → AVTT → Manuel, puis activez Auto-lancement, Lancement en arrière-plan et Fenêtre d’animation.\n\nNote : après un redémarrage, l’autorisation reste accordée mais l’écouteur n’est relancé qu’au démarrage d’AVTT — un trou de capture est possible jusqu’à là.</string>
 
     <!-- Activity feed -->
     <string name="feed_title">Vos messages</string>
@@ -44,7 +44,7 @@
     <string name="health_healthy">Capture active</string>
     <string name="health_stalled">Capture inactive depuis plus d’une heure (groupe en sourdine ? DND ? téléphone en veille ?)</string>
     <string name="health_silent">Aucune notification observée depuis plus de 24 h — vérifiez l’accès et la batterie</string>
-    <string name="health_unbound">Écouteur déconnecté — relancez RallyPulse (l’autorisation reste accordée)</string>
+    <string name="health_unbound">Écouteur déconnecté — relancez AVTT (l’autorisation reste accordée)</string>
     <string name="health_no_permission">Accès aux notifications requis</string>
 
     <!-- Settings (group presets are redefinable) -->
@@ -111,6 +111,19 @@
     <string name="extract_litert_local_note">Fonctionne 100 % sur l\'appareil — rien ne quitte le téléphone. Initialisation ~10 s.</string>
     <string name="extract_litert_loading">Chargement du modèle…</string>
     <string name="extract_litert_running">Extraction locale en cours…</string>
+    <string name="extract_litert_loading_auto">Chargement automatique du modèle…</string>
+    <string name="extract_litert_url">URL du modèle</string>
+    <string name="extract_litert_download">Télécharger le modèle</string>
+    <string name="extract_litert_download_done">Téléchargé · %1$s</string>
+
+    <!-- First-run model delivery (user 2026-12-08: ask once, then download, then fire) -->
+    <string name="model_ask_title">Assistant de l\'application</string>
+    <string name="model_ask_body">L\'extraction des messages fonctionne entièrement sur votre téléphone. Pour cela l\'application a besoin d\'un modèle d\'analyse (environ 1,7 Go, téléchargé une seule fois depuis huggingface.co). Vous avez 1,7 Go de réseau à prévoir.\n\nTélécharger maintenant ?</string>
+    <string name="model_ask_body_baked">L\'extraction des messages fonctionne entièrement sur votre téléphone. Le modèle d\'analyse est déjà dans l\'application : installation locale, sans réseau.\n\nInstaller maintenant ?</string>
+    <string name="model_action_ok">Télécharger</string>
+    <string name="model_action_install">Installer</string>
+    <string name="model_action_later">Plus tard</string>
+    <string name="model_action_close">Fermer</string>
     <string name="extract_run">Extraire (%1$d en attente)</string>
     <string name="extract_rerun">Ré-extraire</string>
     <string name="extract_group_engaged">Engagés</string>

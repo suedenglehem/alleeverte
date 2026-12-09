@@ -20,3 +20,9 @@ tmpdb/
 
 # Model bundles (multi-GB) — local only, pushed to the phone manually
 llm/*.litertlm
+
+# "AVTT complet" build: the baked model staging dir (1.7 Go) — never in git
+app/baked/
+
+# Built APK artifacts for distribution
+builds/

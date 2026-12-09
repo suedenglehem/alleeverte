@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class AppUiState(
     val onboarded: Boolean = false,
@@ -67,15 +68,146 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** *.litertlm bundles in the app's external files/models/ dir (user copies them there). */
+    /** *.litertlm bundles in the app's external files/models/ dir. */
     private val _litertModels = MutableStateFlow(litertExtractor.availableModels)
     val litertModels: StateFlow<List<java.io.File>> = _litertModels.asStateFlow()
     private val _litertLoadedModel = MutableStateFlow<String?>(null)
     val litertLoadedModel: StateFlow<String?> = _litertLoadedModel.asStateFlow()
 
+    /** Download progress for the model bundle: null = idle, "12.3 %"… (user 2026-12-08:
+     *  first run must fetch the model by itself — "people want things to work
+     *  right after installation", no URLs, no buttons for a 70-year-old user). */
+    private val _litertDownload = MutableStateFlow<String?>(null)
+    val litertDownload: StateFlow<String?> = _litertDownload.asStateFlow()
+
+    /** "AVTT complet" build flag: the APK ships the model in its assets. */
+    val hasBakedModel: Boolean get() = litertExtractor.bakedAssetName != null
+
+    /** First launch, LiteRT default, no model on device, never asked → show consent (user 2026-12-08). */
+    fun shouldAskModelSetup(): Boolean =
+        _extractBackend.value == ExtractBackend.LITERT &&
+            !extractionConfig.litertAsked &&
+            litertExtractor.availableModels.isEmpty()
+
+    /** User hit OK in the consent dialog: asked + silent auto-fetch allowed from now on. */
+    fun beginModelSetup() {
+        extractionConfig.litertAsked = true
+        extractionConfig.litertAccepted = true
+    }
+
+    /** Dialog closed (later/close): asked once, never nag again (user's spec). */
+    fun markModelAsked() {
+        extractionConfig.litertAsked = true
+    }
+
     /** Re-scan the models dir (file copied/removed while the app was open). */
     fun refreshLitertModels() {
         _litertModels.value = litertExtractor.availableModels
+    }
+
+    /**
+     * The LiteRT-LM path's one entry point (user 2026-12-08, "why one has to
+     * manually load the model"): when the LiteRT backend is active —
+     *  1. the "AVTT complet" APK copies its baked model out of the APK assets
+     *     (no network at all — user: "use that prebaked qwen without any
+     *     downloads on first use");
+     *  2. a model file on disk → load it;
+     *  3. nothing and the user accepted the download (consent dialog OK) →
+     *     fetch from [ExtractionConfig.modelUrl] with progress.
+     * Never 3 without consent. Idempotent; safe on every screen open/tab switch.
+     */
+    fun ensureLitertReady() {
+        if (_extractBackend.value != ExtractBackend.LITERT) return
+        if (_extractionBusy.value) return
+        var models = litertExtractor.availableModels
+        _litertModels.value = models
+        val loaded = _litertLoadedModel.value
+        if (models.isNotEmpty() && loaded != null && models.any { it.name == loaded } && litertExtractor.isLoaded) return
+        viewModelScope.launch {
+            if (models.isEmpty() && litertExtractor.bakedAssetName != null) {
+                try {
+                    val baked = withContext(Dispatchers.IO) { litertExtractor.installBakedModel() }
+                    models = litertExtractor.availableModels
+                    _litertModels.value = models
+                    if (baked != null && models.any { it.name == baked.name }) {
+                        loadLitertModel(baked)
+                        return@launch
+                    }
+                } catch (e: Exception) {
+                    _extractionStatus.value =
+                        "Modèle intégré illisible (${e.message}). Ouvrez Paramètres → Configuration LLM."
+                }
+            }
+            val target =
+                models.firstOrNull { it.name == extractionConfig.lastLitertModel }
+                    ?: models.firstOrNull()
+            if (target != null) {
+                loadLitertModel(target)
+            } else if (extractionConfig.litertAccepted) {
+                downloadLitertModel(extractionConfig.modelUrl)
+            }
+        }
+    }
+
+    /** Stream the .litertlm bundle from [url] into models/ with progress, then load it. */
+    fun downloadLitertModel(url: String = extractionConfig.modelUrl) {
+        if (_extractionBusy.value) return
+        if (url.isBlank()) {
+            _extractionStatus.value = "Aucune URL de modèle configurée."
+            return
+        }
+        viewModelScope.launch {
+            _extractionBusy.value = true
+            _litertDownload.value = "0 %"
+            _extractionStatus.value = null
+            val tmp = java.io.File(litertExtractor.modelDir, "download.tmp.litertlm")
+            try {
+                withContext(Dispatchers.IO) {
+                    val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                    conn.instanceFollowRedirects = true
+                    conn.connectTimeout = 15_000
+                    conn.readTimeout = 30_000
+                    conn.connect()
+                    val total = conn.contentLengthLong.takeIf { it > 0 }
+                    tmp.outputStream().use { out ->
+                        conn.inputStream.use { input ->
+                            val buf = ByteArray(256 * 1024)
+                            var done = 0L
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                done += n
+                                _litertDownload.value = if (total != null && total > 0) {
+                                    "Téléchargement " + (done * 100 / total) + " %"
+                                } else {
+                                    "Téléchargement " + (done / 1048576) + " Mo"
+                                }
+                            }
+                        }
+                    }
+                    conn.disconnect()
+                }
+                // < 100 Mo = a repo error page, not a model — refuse it loudly.
+                if (tmp.length() < 100L * 1048576) {
+                    tmp.delete()
+                    _extractionStatus.value = "Téléchargement invalide (page d'erreur ? vérifiez l'URL)."
+                } else {
+                    val name = url.substringAfterLast('/').ifBlank { "model.litertlm" }
+                    val dest = java.io.File(litertExtractor.modelDir, name)
+                    tmp.renameTo(dest)
+                    _litertModels.value = litertExtractor.availableModels
+                    _extractionStatus.value = "Modèle téléchargé : ${dest.name}"
+                    loadLitertModel(dest)
+                }
+            } catch (e: Exception) {
+                tmp.delete()
+                _extractionStatus.value = "Téléchargement échoué : ${e.message}"
+            } finally {
+                _litertDownload.value = null
+                _extractionBusy.value = false
+            }
+        }
     }
 
     fun loadLitertModel(file: java.io.File) {
@@ -86,6 +218,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 litertExtractor.loadModel(file)
                 _litertLoadedModel.value = file.name
+                extractionConfig.lastLitertModel = file.name
                 _extractionStatus.value = "Modèle chargé : ${file.name}"
             } catch (e: Exception) {
                 _litertLoadedModel.value = null

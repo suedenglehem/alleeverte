@@ -62,6 +62,7 @@ fun ExtractionScreen(vm: AppViewModel, nav: NavTo, onBack: () -> Unit) {
     val pending by vm.unextractedCount.collectAsState()
     val litertModels by vm.litertModels.collectAsState()
     val litertLoaded by vm.litertLoadedModel.collectAsState()
+    val download by vm.litertDownload.collectAsState()
 
     val savedLabel = stringResource(R.string.extract_save_config)
     val engagedLabel = stringResource(R.string.extract_group_engaged)
@@ -75,6 +76,7 @@ fun ExtractionScreen(vm: AppViewModel, nav: NavTo, onBack: () -> Unit) {
     val baseUrl = remember { mutableStateOf(vm.extractionConfig.baseUrl) }
     val apiKey = remember { mutableStateOf(vm.extractionConfig.apiKey) }
     val model = remember { mutableStateOf(vm.extractionConfig.model) }
+    val modelUrl = remember { mutableStateOf(vm.extractionConfig.modelUrl) }
     val advanced = remember { mutableStateOf(false) }
     // busy is shared with extraction runs; this distinguishes the test call's label.
     var testing by remember { mutableStateOf(false) }
@@ -96,7 +98,12 @@ fun ExtractionScreen(vm: AppViewModel, nav: NavTo, onBack: () -> Unit) {
             if (backend == Backend.LITERT) AppViewModel.ExtractBackend.LITERT
             else AppViewModel.ExtractBackend.DEEPSEEK,
         )
-        if (backend == Backend.LITERT) vm.refreshLitertModels()
+        if (backend == Backend.LITERT) {
+            vm.refreshLitertModels()
+            // Auto-load on the LiteRT tab (user 2026-12-08: "why one has to
+            // manually load the model" — it loads by itself).
+            vm.ensureLitertReady()
+        }
         vm.refreshExtractionQueue()
     }
 
@@ -170,31 +177,53 @@ fun ExtractionScreen(vm: AppViewModel, nav: NavTo, onBack: () -> Unit) {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     if (litertModels.isEmpty()) {
+                                        // No manual "load" step (user 2026-12-08):
+                                        // the model comes by download (or is baked
+                                        // in the "AVTT complet" APK) and loads itself.
                                         Text(
                                             stringResource(R.string.extract_litert_no_model),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.error,
                                         )
+                                        OutlinedTextField(
+                                            value = modelUrl.value,
+                                            onValueChange = { modelUrl.value = it },
+                                            label = { Text(stringResource(R.string.extract_litert_url), style = MaterialTheme.typography.bodySmall) },
+                                            textStyle = MaterialTheme.typography.bodySmall,
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        download?.let {
+                                            Text(
+                                                it,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                        Button(
+                                            onClick = {
+                                                vm.extractionConfig.modelUrl = modelUrl.value.trim()
+                                                vm.downloadLitertModel(modelUrl.value.trim())
+                                            },
+                                            enabled = !busy && modelUrl.value.isNotBlank(),
+                                            contentPadding = smallButtonPadding(),
+                                        ) { Text(stringResource(R.string.extract_litert_download)) }
                                     } else {
                                         litertModels.forEach { f ->
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                Text(
-                                                    f.name + " · " + (f.length() / 1048576) + " Mo",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    modifier = Modifier.weight(1f),
-                                                    maxLines = 1,
-                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                                )
-                                                Button(
-                                                    onClick = { vm.loadLitertModel(f) },
-                                                    enabled = !busy,
-                                                    contentPadding = smallButtonPadding(),
-                                                ) { Text(stringResource(R.string.extract_litert_load)) }
-                                            }
+                                            Text(
+                                                f.name + " · " + (f.length() / 1048576) + " Mo" +
+                                                    (if (litertLoaded == f.name) "  ✓" else ""),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        if (busy && litertLoaded == null) {
+                                            Text(
+                                                stringResource(R.string.extract_litert_loading_auto),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Bold,
+                                            )
                                         }
                                         litertLoaded?.let {
                                             Text(
@@ -203,11 +232,11 @@ fun ExtractionScreen(vm: AppViewModel, nav: NavTo, onBack: () -> Unit) {
                                                 color = MaterialTheme.colorScheme.primary,
                                             )
                                         }
+                                        OutlinedButton(
+                                            onClick = { vm.refreshLitertModels() },
+                                            contentPadding = smallButtonPadding(),
+                                        ) { Text("Rescanner models/") }
                                     }
-                                    OutlinedButton(
-                                        onClick = { vm.refreshLitertModels() },
-                                        contentPadding = smallButtonPadding(),
-                                    ) { Text("Rescanner models/") }
                                 }
                             }
                         }

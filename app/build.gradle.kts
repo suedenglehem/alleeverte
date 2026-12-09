@@ -23,7 +23,9 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = 1
-        versionName = "0.1-phase0"
+        // "AVTT complet" build (Qwen3 baked into assets/models/) vs the normal
+        // slim APK that downloads the model on first launch.
+        versionName = if (providers.environmentVariable("AVTT_BAKED_MODEL").isPresent) "0.1-phase0-full" else "0.1-phase0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -56,9 +58,23 @@ android {
         }
     }
 
+    androidResources {
+        // The baked .litertlm (1.7 Go, quantized weights) — deflate buys
+        // nothing on it and slows the "AVTT complet" build.
+        noCompress += "litertlm"
+    }
+
     // Ship the exported Room schema with androidTest assets for migration tests.
     sourceSets {
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    }
+
+    // "AVTT complet" build (user 2026-12-08): set AVTT_BAKED_MODEL=1 and the
+    // Qwen3 bundle staged in app/baked/models/ is packed into the APK; the app
+    // installs it silently on first launch — no download. The slim build has
+    // no baked assets and asks the user to download the model instead.
+    if (providers.environmentVariable("AVTT_BAKED_MODEL").isPresent) {
+        sourceSets.getByName("main").assets.srcDir("$projectDir/baked")
     }
 }
 

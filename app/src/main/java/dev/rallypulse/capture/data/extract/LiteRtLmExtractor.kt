@@ -117,6 +117,47 @@ class LiteRtLmExtractor(context: Context) {
     val model: String? get() = loadedModel?.nameWithoutExtension
 
     /**
+     * Install the model bundle baked into the APK's assets into [modelDir]
+     * (asset name from `models/baked.txt`, absent in the normal build).
+     * Returns the installed file, or null when the APK ships no baked model.
+     * Skips a re-copy when the size already matches — the copy is ~1.7 Go.
+     * (User 2026-12-08: the "AVTT complet" APK carries Qwen3 baked in so a
+     * fresh install runs extraction with NO download at all.)
+     */
+    val bakedAssetName: String?
+        get() = runCatching {
+            appContext.assets.open("models/baked.txt").bufferedReader().use { it.readText() }.trim()
+        }.getOrNull()?.takeIf { it.isNotEmpty() && it.endsWith(".litertlm") }
+
+    fun installBakedModel(): File? {
+        val assetName = bakedAssetName ?: return null
+
+        val dest = File(modelDir, assetName)
+        val expected = runCatching {
+            appContext.assets.openFd("models/$assetName").use { it.length }
+        }.getOrDefault(-1L)
+        if (dest.isFile && expected >= 0 && dest.length() == expected) return dest
+
+        dest.parentFile?.mkdirs()
+        val tmp = File(modelDir, dest.name + ".part")
+        try {
+            appContext.assets.open("models/$assetName").use { input ->
+                tmp.outputStream().use { out -> input.copyTo(out, 1 shl 18) }
+            }
+            if (expected >= 0 && tmp.length() != expected) {
+                tmp.delete()
+                throw DeepseekExtractor.ExtractionException("modèle intégré incomplet (${tmp.length()} / $expected o)")
+            }
+            dest.delete()
+            tmp.renameTo(dest)
+            return dest
+        } catch (e: Exception) {
+            tmp.delete()
+            throw e
+        }
+    }
+
+    /**
      * Run extraction over a batch, chunked like the DeepSeek path (small local
      * models truncate more easily; per-chunk failure keeps the others).
      */

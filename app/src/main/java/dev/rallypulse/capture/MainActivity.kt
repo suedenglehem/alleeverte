@@ -4,6 +4,8 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -11,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.rallypulse.capture.ui.ActivityScreen
 import dev.rallypulse.capture.ui.AppPage
@@ -19,6 +22,7 @@ import dev.rallypulse.capture.ui.NavTo
 import dev.rallypulse.capture.ui.DiagnosticsScreen
 import dev.rallypulse.capture.ui.ExtractionScreen
 import dev.rallypulse.capture.ui.MembersScreen
+import dev.rallypulse.capture.ui.ModelDeliveryDialog
 import dev.rallypulse.capture.ui.ScheduleScreen
 import dev.rallypulse.capture.ui.SettingsScreen
 import dev.rallypulse.capture.ui.onboarding.OnboardingScreen
@@ -102,6 +106,22 @@ fun RootScreen(vm: AppViewModel = viewModel()) {
         // so a fresh unonboarded install landed on empty Planning and the
         // OnboardingScreen was unreachable.
         !state.onboarded -> OnboardingScreen(vm)
+        // First launch with LiteRT default and no model on device → ask about
+        // the model (download / baked install), per the user's 2026-12-08 spec.
+        vm.shouldAskModelSetup() -> Box(Modifier.fillMaxSize()) {
+            when (page) {
+                AppPage.SETTINGS -> SettingsScreen(
+                    vm,
+                    nav,
+                    onOpenDiagnostics = { showDiagnostics = true },
+                    onOpenExtraction = { showExtraction = true },
+                    onOpenMembers = { showMembers = true },
+                )
+                AppPage.PLANNING -> ScheduleScreen(vm, nav)
+                else -> ActivityScreen(vm, nav)
+            }
+            ModelDeliveryDialog(vm, onDismiss = { vm.markModelAsked() })
+        }
         page == AppPage.SETTINGS -> SettingsScreen(
             vm,
             nav,
@@ -110,7 +130,6 @@ fun RootScreen(vm: AppViewModel = viewModel()) {
             onOpenMembers = { showMembers = true },
         )
         page == AppPage.PLANNING -> ScheduleScreen(vm, nav)
-        !state.onboarded -> OnboardingScreen(vm)
         else -> ActivityScreen(vm, nav)
     }
 }

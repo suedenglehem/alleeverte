@@ -193,9 +193,10 @@ private fun DayPage(
         }
         // Summary chips live at the BOTTOM of the day (user 2026-12-08),
         // colors = green / blue / gray to match the card language.
+        // Centered on the tab (user 2026-12-08: left-flushed looked off).
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         ) {
             SummaryChip(
                 stringResource(R.string.schedule_summary_libre, durationLabel(s.libreMin)),
