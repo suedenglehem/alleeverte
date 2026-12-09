@@ -1,5 +1,15 @@
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
+// Short git commit id baked into the APK (user 2026-12-09: the Parameters
+// page shows "AVTT B <commit>" / "AVTT D <commit>" — B = baked model,
+// D = download variant). Falls back to "unknown" outside a git checkout.
+val gitCommitShort = try {
+    providers.exec { commandLine("git", "rev-parse", "--short", "HEAD") }
+        .standardOutput.asText.get().trim()
+} catch (e: Exception) {
+    "unknown"
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -25,7 +35,10 @@ android {
         versionCode = 1
         // "AVTT complet" build (Qwen3 baked into assets/models/) vs the normal
         // slim APK that downloads the model on first launch.
-        versionName = if (providers.environmentVariable("AVTT_BAKED_MODEL").isPresent) "0.1-phase0-full" else "0.1-phase0"
+        val avttFull = providers.environmentVariable("AVTT_BAKED_MODEL").isPresent
+        versionName = if (avttFull) "0.1-phase0-full" else "0.1-phase0"
+        buildConfigField("String", "BUILD_VARIANT", "\"" + (if (avttFull) "B" else "D") + "\"")
+        buildConfigField("String", "GIT_COMMIT", "\"$gitCommitShort\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -46,6 +59,9 @@ android {
 
     buildFeatures {
         compose = true
+        // AGP 8 does not generate BuildConfig by default; we need it for the
+        // version stamp (BUILD_VARIANT + GIT_COMMIT, user 2026-12-09).
+        buildConfig = true
     }
 
     composeOptions {

@@ -80,6 +80,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _litertDownload = MutableStateFlow<String?>(null)
     val litertDownload: StateFlow<String?> = _litertDownload.asStateFlow()
 
+    /** First-run model dialog dismissed in THIS session (fix 2026-12-09:
+     *  "Fermer" saved `litertAsked` to prefs, which `shouldAskModelSetup()`
+     *  reads non-observably → no recomposition → the dialog never closed).
+     *  This StateFlow is observed by MainActivity, so dismissal recomposes. */
+    private val _modelDialogDone = MutableStateFlow(false)
+    val modelDialogDone: StateFlow<Boolean> = _modelDialogDone.asStateFlow()
+
     /** "AVTT complet" build flag: the APK ships the model in its assets. */
     val hasBakedModel: Boolean get() = litertExtractor.bakedAssetName != null
 
@@ -98,6 +105,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** Dialog closed (later/close): asked once, never nag again (user's spec). */
     fun markModelAsked() {
         extractionConfig.litertAsked = true
+        _modelDialogDone.value = true
     }
 
     /** Re-scan the models dir (file copied/removed while the app was open). */
@@ -163,14 +171,37 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val tmp = java.io.File(litertExtractor.modelDir, "download.tmp.litertlm")
             try {
                 withContext(Dispatchers.IO) {
-                    val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-                    conn.instanceFollowRedirects = true
-                    conn.connectTimeout = 15_000
-                    conn.readTimeout = 30_000
-                    conn.connect()
-                    val total = conn.contentLengthLong.takeIf { it > 0 }
+                    // 5 redirects max: huggingface resolve → CDN is a CROSS-HOST
+                    // 302, and HttpURLConnection.instanceFollowRedirects never
+                    // follows cross-host redirects (2026-12-09 download failure).
+                    var target = java.net.URL(url)
+                    var conn: java.net.HttpURLConnection? = null
+                    try {
+                        var hops = 0
+                        while (true) {
+                            val c = target.openConnection() as java.net.HttpURLConnection
+                            c.instanceFollowRedirects = true // same-host only
+                            c.connectTimeout = 15_000
+                            c.readTimeout = 30_000
+                            c.connect()
+                            val loc = c.getHeaderField("Location")
+                            if (c.responseCode in 301..308 && loc != null) {
+                                c.disconnect()
+                                target = java.net.URL(target, loc) // relative Location safe
+                                if (++hops > 5) throw java.io.IOException("trop de redirections")
+                                continue
+                            }
+                            if (c.responseCode !in 200..299) {
+                                c.disconnect()
+                                throw java.io.IOException("HTTP ${c.responseCode}")
+                            }
+                            conn = c
+                            break
+                        }
+                    val c = conn!! // local val: smart-cast works inside the lambdas
+                    val total = c.contentLengthLong.takeIf { it > 0 }
                     tmp.outputStream().use { out ->
-                        conn.inputStream.use { input ->
+                        c.inputStream.use { input ->
                             val buf = ByteArray(256 * 1024)
                             var done = 0L
                             while (true) {
@@ -186,7 +217,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                     }
-                    conn.disconnect()
+                } finally {
+                    conn?.disconnect()
+                }
                 }
                 // < 100 Mo = a repo error page, not a model — refuse it loudly.
                 if (tmp.length() < 100L * 1048576) {

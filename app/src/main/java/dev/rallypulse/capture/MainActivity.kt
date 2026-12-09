@@ -85,6 +85,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun RootScreen(vm: AppViewModel = viewModel()) {
     val state by vm.state.collectAsState()
+    // Dialog dismissal must recompose RootScreen: prefs (litertAsked) are not
+    // observable, so the VM mirrors "dialog done this session" in a StateFlow
+    // (fix 2026-12-09: "Fermer" did nothing, dialog stayed open forever).
+    val modelDialogDone by vm.modelDialogDone.collectAsState()
     var page by remember { mutableStateOf(AppPage.PLANNING) }
     var showDiagnostics by remember { mutableStateOf(false) }
     var showExtraction by remember { mutableStateOf(false) }
@@ -108,7 +112,7 @@ fun RootScreen(vm: AppViewModel = viewModel()) {
         !state.onboarded -> OnboardingScreen(vm)
         // First launch with LiteRT default and no model on device → ask about
         // the model (download / baked install), per the user's 2026-12-08 spec.
-        vm.shouldAskModelSetup() -> Box(Modifier.fillMaxSize()) {
+        vm.shouldAskModelSetup() && !modelDialogDone -> Box(Modifier.fillMaxSize()) {
             when (page) {
                 AppPage.SETTINGS -> SettingsScreen(
                     vm,

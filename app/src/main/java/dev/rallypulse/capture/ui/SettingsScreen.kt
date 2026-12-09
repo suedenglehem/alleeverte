@@ -28,8 +28,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.rallypulse.capture.BuildConfig
 import dev.rallypulse.capture.R
 import dev.rallypulse.capture.data.db.SourceGroupEntity
 
@@ -127,6 +131,22 @@ fun SettingsScreen(
                     contentPadding = smallButtonPadding(),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.diag_title), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+
+                // Version stamp (user 2026-12-09): centered small caps under the
+                // diagnostic button. "AVTT B <commit>" for the baked-model APK,
+                // "AVTT D <commit>" for the download variant. True TextCase.SmallCaps
+                // needs Compose UI 1.7 (BOM pinned at 2024.02 — AGP 8.2.2 ceiling),
+                // so the look is rendered uppercase at small size.
+                Text(
+                    "AVTT ${BuildConfig.BUILD_VARIANT} ${BuildConfig.GIT_COMMIT}".uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 1.sp,
+                    ),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
