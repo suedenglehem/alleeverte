@@ -98,6 +98,10 @@ fun RootScreen(vm: AppViewModel = viewModel()) {
         showDiagnostics -> DiagnosticsScreen(vm, nav, onBack = { showDiagnostics = false })
         showExtraction -> ExtractionScreen(vm, nav, onBack = { showExtraction = false })
         showMembers -> MembersScreen(vm, nav, onBack = { showMembers = false })
+        // Onboarding first (fix 2026-12-08): it sat after the Planning branch,
+        // so a fresh unonboarded install landed on empty Planning and the
+        // OnboardingScreen was unreachable.
+        !state.onboarded -> OnboardingScreen(vm)
         page == AppPage.SETTINGS -> SettingsScreen(
             vm,
             nav,
