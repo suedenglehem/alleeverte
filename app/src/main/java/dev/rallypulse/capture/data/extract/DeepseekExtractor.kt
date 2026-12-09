@@ -95,6 +95,7 @@ class DeepseekExtractor(context: Context) {
     suspend fun extract(
         timezoneId: String,
         batch: List<ExtractionInput>,
+        onEvents: suspend (List<ValidatedEvent>) -> Unit = {},
     ): Result = withContext(Dispatchers.IO) {
         require(batch.isNotEmpty()) { "empty batch" }
         if (!config.isConfigured) throw ExtractionException("DeepSeek non configuré (clé API manquante)")
@@ -102,13 +103,35 @@ class DeepseekExtractor(context: Context) {
         val events = mutableListOf<ValidatedEvent>()
         var failures = 0
         for (chunk in batch.chunked(CHUNK_SIZE)) {
+            // A chunk is only truly answered when EVERY message id came back.
+            // 2026-12-09 (Enzo): the model returned 1 object for a 4-message
+            // chunk and the run called it success — the other 3 messages, the
+            // closure announcement among them, were silently never extracted.
+            val covered = HashSet<Long>()
             try {
-                events += extractChunk(timezoneId, chunk).events
+                val got = extractChunk(timezoneId, chunk).events
+                events += got
+                onEvents(got) // persist per chunk: a killed process must not lose finished work
+                covered += got.map { it.messageId }
             } catch (e: ExtractionException) {
                 throw e  // auth/network: abort immediately, don't hammer the API
-            } catch (e: ExtractionParseException) {
-                failures++
-                CaptureLog.d("extract: chunk of ${chunk.size} failed after retry, kept pending")
+            } catch (_: ExtractionParseException) { /* whole chunk dead — rescue below */ }
+            val missing = chunk.filter { it.id !in covered }
+            if (missing.isNotEmpty()) {
+                CaptureLog.d("extract: ${missing.size}/${chunk.size} unanswered, retrying per message")
+                var saved = 0
+                for (one in missing) {
+                    try {
+                        val got = extractChunk(timezoneId, listOf(one)).events
+                        events += got
+                        onEvents(got)
+                        covered += one.id
+                        saved++
+                    } catch (e2: ExtractionException) {
+                        throw e2  // auth/network: abort the whole run
+                    } catch (_: ExtractionParseException) { /* stays pending */ }
+                }
+                if (covered.isEmpty()) failures++
             }
         }
         if (events.isEmpty() && failures > 0) {

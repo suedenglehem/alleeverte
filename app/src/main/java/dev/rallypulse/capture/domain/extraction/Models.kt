@@ -41,14 +41,17 @@ object EventGroups {
         IntentType.ATTENDANCE_CANCELLATION,
     )
     val PLAYING = setOf(IntentType.WANT_TO_PLAY)
+    /** Announced unavailability (user 2026-12-09: "la salle est prise jeudi soir"). */
+    val CLOSED = setOf(IntentType.CLUB_CLOSURE, IntentType.PARTIAL_CLOSURE)
     fun of(intent: IntentType): EventGroup = when (intent) {
         in ENGAGED -> EventGroup.ENGAGED
         in PLAYING -> EventGroup.PLAYING
+        in CLOSED -> EventGroup.CLOSED
         else -> EventGroup.OTHER
     }
 }
 
-enum class EventGroup { ENGAGED, PLAYING, OTHER }
+enum class EventGroup { ENGAGED, PLAYING, CLOSED, OTHER }
 
 /**
  * One extracted event. LLM output fields are validated by [ExtractionParser];

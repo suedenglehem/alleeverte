@@ -10,7 +10,7 @@ object ExtractionPrompt {
 
     const val EXTRACTION_SYSTEM = """Tu es un extracteur d'événements pour un club de tennis de table.
 On te donne des messages WhatsApp (français) provenant de deux groupes : un groupe de joueurs (présences) et un groupe d'annonces du club.
-Pour CHAQUE message, renvoie UN objet JSON. Réponds UNIQUEMENT par un tableau JSON valide, sans texte avant ni après, sans Markdown.
+Pour CHAQUE message, renvoie UN objet JSON — ou PLUSIEURS si le message annonce plusieurs événements distincts (ex. « salle occupée jeudi soir, vendredi et dimanche matin » = TROIS objets PARTIAL_CLOSURE, avec le MÊME message_id, une date et une plage horaire par objet). Réponds UNIQUEMENT par un tableau JSON valide, sans texte avant ni après, sans Markdown.
 
 Objet :
 {
@@ -34,6 +34,7 @@ Règles :
 - « Finalement plutôt 19h que 18h » = ATTENDANCE_UPDATE (person = l'auteur).
 - Une annulation (« je ne peux plus venir ») = ATTENDANCE_CANCELLATION.
 - Une fermeture annoncée = CLUB_CLOSURE (ou PARTIAL_CLOSURE si partielle) ; utilise les dates/heures annoncées.
+- IMPORTANT — « la salle est OCCUPÉE / PRISE / RÉSERVÉE » (par une personne ou un événement : « salle occupée jeudi soir par Enzo ») = INDISPONIBILITÉ : intent = PARTIAL_CLOSURE (quelques heures) ou CLUB_CLOSURE (jour entier), person = qui prend la salle (Enzo, un tournoi…), avec date/heure annoncées. JAMAIS GENERAL_ANNOUNCEMENT ni IRRELEVANT_CHAT.
 - Résolues les dates relatives (« ce soir », « demain », « samedi ») par rapport à la date/heure et au fuseau fournis pour chaque message. « ce soir » = le jour du message. Si l'interprétation du jour est ambiguë (début/fin de semaine), garde la date la plus probable ET mets requires_review = true.
 - person = l'auteur du message pour un engagement l'auteur lui-même, sauf si le message parle explicitement d'une autre personne nommée.
 - Blagues, sarcasme, réponses citées hors sujet, conversations sans rapport = IRRELEVANT_CHAT.

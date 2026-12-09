@@ -24,6 +24,14 @@ import java.time.LocalDate
  *    latest event for that slot (ordered by extraction time, then id).
  *  - Names are de-duplicated case-insensitively (first spelling wins) and shown
  *    alphabetically.
+ *  - Closures (user 2026-12-09): CLUB_CLOSURE / PARTIAL_CLOSURE — "la salle est
+ *    prise jeudi soir par Enzo" — carry NO person requirement (the hall itself
+ *    is taken, not a person attending); they fill Roster.closed and show on
+ *    EVERY overlapping band, including activity cards and Ville stripes.
+ *  - Roster lines render on ALL bands (user 2026-12-09: "Francis à 10h30 tombe
+ *    sous Sport Santé Seniors → invisible"). An intention that overlaps a busy
+ *    band is still information the admin needs — compute() no longer gates on
+ *    slot availability.
  */
 object SlotRoster {
 
@@ -39,8 +47,13 @@ object SlotRoster {
         val id: Long,
     )
 
-    data class Roster(val engaged: List<String>, val playing: List<String>) {
-        val isEmpty: Boolean get() = engaged.isEmpty() && playing.isEmpty()
+    data class Roster(
+        val engaged: List<String>,
+        val playing: List<String>,
+        /** Announced unavailability on this band — "Salle prise (Enzo)" (user 2026-12-09). */
+        val closed: List<String> = emptyList(),
+    ) {
+        val isEmpty: Boolean get() = engaged.isEmpty() && playing.isEmpty() && closed.isEmpty()
     }
 
     private val TIME = Regex("^([01]?\\d|2[0-4]):([0-5]\\d)$")
@@ -53,10 +66,15 @@ object SlotRoster {
         return h * 60 + mi
     }
 
-    /** Build an event from raw extracted-event fields; null when unusable for a slot join. */
+    /**
+     * Build an event from raw extracted-event fields; null when unusable for a
+     * slot join. A person is required for intents ABOUT PEOPLE; closures talk
+     * about the hall itself and may carry none (user 2026-12-09).
+     */
     fun event(v: SlotEventView): SlotEvent? {
-        val who = v.person?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val who = v.person?.trim()?.takeIf { it.isNotEmpty() }.orEmpty()
         val intent = v.intentRaw?.let { raw -> IntentType.entries.firstOrNull { it.name == raw } } ?: return null
+        if (who.isEmpty() && EventGroups.of(intent) != EventGroup.CLOSED) return null
         val date = v.dateStart?.trim()?.takeIf { it.length == 10 } ?: return null
         val start = minutes(v.timeStart)
         val rawEnd = minutes(v.timeEnd)
@@ -69,13 +87,13 @@ object SlotRoster {
         return SlotEvent(who, intent, date, start, end, v.status, v.stampMs, v.id)
     }
 
-    /** The roster for one slot. Call only for open (LIBRE) slots. */
+    /** The roster for one band. Every intent overlapping the band shows — busy
+     *  bands included (user 2026-12-09: activity cards must show their roster too). */
     fun compute(dateIso: String, events: List<SlotEvent>, slot: ScheduleSlot): Roster {
-        if (slot.availability == SlotAvailability.UNAVAILABLE) return Roster(emptyList(), emptyList())
         val inSlot = events.filter { e ->
             if (e.status == STATUS_REJECTED) return@filter false
             if (e.dateIso != dateIso) return@filter false
-            // Day-wide intent (no stated time) attaches to every open slot.
+            // Day-wide intent (no stated time) attaches to every band of that day.
             val s = e.startMin ?: return@filter true
             val en = e.endMin ?: return@filter true
             s < slot.end && en > slot.start
@@ -97,7 +115,19 @@ object SlotRoster {
             .distinctBy { it.lowercase() }
             .sortedBy { it.lowercase() }
 
-        return Roster(engaged, playing)
+        // "Salle prise" — who/what takes the hall (Enzo, Ville, maintenance…).
+        // Unnamed closures render as a bare "Salle prise". salle occupée =
+        // indisponibilité, shown on EVERY overlapping band, no exceptions —
+        // the messages are the authority for the day's real state, above the
+        // weekly planning (user 2026-12-09: "non non, une salle occupée c'est
+        // une indisponibilité, et je ne la vois pas dans planning").
+        val closed = inSlot
+            .filter { EventGroups.of(it.intent) == EventGroup.CLOSED }
+            .map { e -> if (e.person.isEmpty()) "Salle prise" else e.person }
+            .distinctBy { it.lowercase() }
+            .sortedBy { it.lowercase() }
+
+        return Roster(engaged, playing, closed)
     }
 
     /** "Pierre, Marie, Serge +2" — bounded so a P30 card row never overflows. */

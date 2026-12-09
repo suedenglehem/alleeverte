@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -241,6 +242,7 @@ private val GreenCard = Color(0xFFC8E6C9)   // Material green 100
 private val BlueCard = Color(0xFFBBDEFB)    // Material blue 100
 private val PinkCard = Color(0xFFFFCDD2)    // Material red 100
 private val GrayStripe = Color(0xFFE0E0E0)  // Ville de Paris stripe (light gray)
+private val RosterViolet = Color(0xFF4A148C) // dark violet 900 — all roster lines (user 2026-12-09)
 
 /** Card family decides the card color (shared with the chips — see domain SlotFamily). */
 private fun activityColor(family: SlotFamily): Color = when (family) {
@@ -250,13 +252,17 @@ private fun activityColor(family: SlotFamily): Color = when (family) {
     SlotFamily.VILLE -> GrayStripe
 }
 
-private const val SLOT_CARD_MIN_HEIGHT = 56    // dp as int for heightIn — the uniform card height
+private const val SLOT_CARD_MIN_HEIGHT = 56    // dp as int for heightIn — compact band, nothing to print
+private const val SLOT_CARD_ROSTER_MIN_HEIGHT = 92  // only bands WITH a roster line grow (user 2026-12-09: "higher hour band where roster stuff shows")
 
 @Composable
 private fun SlotCard(slot: ScheduleSlot, nowMin: Int?, roster: SlotRoster.Roster = SlotRoster.Roster(emptyList(), emptyList())) {
     val range = "${minutesLabel(slot.start)} – ${minutesLabel(slot.end)}"
     val duration = durationLabel(slot.end - slot.start)
     val live = nowMin != null && nowMin >= slot.start && nowMin < slot.end
+    // Bands grow ONLY where a roster line actually prints — a day of empty
+    // bands stays compact (user 2026-12-09: "all bands higher is plain stupid").
+    val cardMin = (if (roster.isEmpty) SLOT_CARD_MIN_HEIGHT else SLOT_CARD_ROSTER_MIN_HEIGHT).dp
 
     when {
         slot.kindParsed == SlotKind.RESERVED_VILLE -> Surface(
@@ -264,27 +270,35 @@ private fun SlotCard(slot: ScheduleSlot, nowMin: Int?, roster: SlotRoster.Roster
             shape = RoundedCornerShape(6.dp),
             color = GrayStripe,
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    "$range  ·  ${slot.label ?: stringResource(R.string.schedule_indisponible)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.Black,
-                )
-                Text(
-                    duration,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.Black,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        "$range  ·  ${slot.label ?: stringResource(R.string.schedule_indisponible)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Black,
+                    )
+                    Text(
+                        duration,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Black,
+                    )
+                }
+                // Intentions overlapping a Ville band still matter to the admin
+                // (user 2026-12-09) — compact, above the stripe color.
+                RosterLines(roster)
             }
         }
 
         slot.availability == SlotAvailability.OPEN_SUPERVISED -> Card(
-            modifier = Modifier.fillMaxWidth().heightIn(min = SLOT_CARD_MIN_HEIGHT.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = cardMin),
             colors = CardDefaults.cardColors(GreenCard),
         ) {
             Column(
@@ -293,14 +307,9 @@ private fun SlotCard(slot: ScheduleSlot, nowMin: Int?, roster: SlotRoster.Roster
                     .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    "$range · $duration",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    color = Color.Black,
-                )
+                // First line: hours span left, EN COURS right (user 2026-12-09:
+                // "on the right side of time band, on the first line").
+                TimeBandLine("$range · $duration", live, FontWeight.Bold)
                 slot.responsibles?.let { r ->
                     Text(
                         stringResource(R.string.schedule_responsables, r.joinToString(", ")),
@@ -309,28 +318,20 @@ private fun SlotCard(slot: ScheduleSlot, nowMin: Int?, roster: SlotRoster.Roster
                     )
                 }
                 RosterLines(roster)
-                if (live) NowTag()
             }
         }
 
         slot.availability == SlotAvailability.OPEN_UNSUPERVISED -> Card(
-            modifier = Modifier.fillMaxWidth().heightIn(min = SLOT_CARD_MIN_HEIGHT.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = cardMin),
             colors = CardDefaults.cardColors(GreenCard),
         ) {
             Column(
                 Modifier
                     .fillMaxWidth()
                     .padding(10.dp),
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    "$range · $duration",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    color = Color.Black,
-                )
+                TimeBandLine("$range · $duration", live, FontWeight.SemiBold)
                 Text(
                     stringResource(R.string.schedule_unsupervised),
                     style = MaterialTheme.typography.bodySmall,
@@ -338,30 +339,24 @@ private fun SlotCard(slot: ScheduleSlot, nowMin: Int?, roster: SlotRoster.Roster
                     color = Color.Black,
                 )
                 RosterLines(roster)
-                if (live) NowTag()
             }
         }
 
         else -> Card(
             // Encadrée activity: color by label family (Cours=blue, Atelier=pink,
-            // Sport Santé=green), same uniform card height.
-            modifier = Modifier.fillMaxWidth().heightIn(min = SLOT_CARD_MIN_HEIGHT.dp),
+            // Sport Santé=green). Roster lines show here too — an intention
+            // overlapping an activity band is exactly what the admin needs to
+            // see (user 2026-12-09); the band grows only then (cardMin).
+            modifier = Modifier.fillMaxWidth().heightIn(min = cardMin),
             colors = CardDefaults.cardColors(activityColor(slot.family)),
         ) {
             Column(
                 Modifier
                     .fillMaxWidth()
                     .padding(10.dp),
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    "$range · $duration",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    color = Color.Black,
-                )
+                TimeBandLine("$range · $duration", live, FontWeight.SemiBold)
                 Text(
                     slot.label ?: stringResource(R.string.schedule_indisponible),
                     style = MaterialTheme.typography.bodySmall,
@@ -369,20 +364,40 @@ private fun SlotCard(slot: ScheduleSlot, nowMin: Int?, roster: SlotRoster.Roster
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     color = Color.Black,
                 )
-                if (live) NowTag()
+                RosterLines(roster)
             }
         }
     }
 }
 
+/**
+ * First line of a slot card: hours span left, "EN COURS" pinned right on the
+ * same line (user 2026-12-09). Replaces the old NowTag row.
+ */
 @Composable
-private fun NowTag() {
-    Text(
-        stringResource(R.string.schedule_now),
-        style = MaterialTheme.typography.labelSmall,
-        color = Color.Black,
-        fontWeight = FontWeight.Bold,
-    )
+private fun TimeBandLine(span: String, live: Boolean, weight: FontWeight) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            span,
+            fontWeight = weight,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            color = Color.Black,
+        )
+        if (live) {
+            Text(
+                stringResource(R.string.schedule_now),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.Black,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
 }
 
 /**
@@ -394,19 +409,38 @@ private fun NowTag() {
 @Composable
 private fun RosterLines(roster: SlotRoster.Roster) {
     if (roster.isEmpty) return
-    Text(
-        stringResource(R.string.schedule_engaged, roster.engaged.size, SlotRoster.names(roster.engaged)),
-        style = MaterialTheme.typography.bodySmall,
-        fontWeight = FontWeight.SemiBold,
-        color = Color.Black,
-        maxLines = 1,
-        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-    )
+    // A blank line between the band's own text and the roster block — the
+    // roster glued right under "09:30 – 14:00 · 4h30" read ugly (user 2026-12-09).
+    Spacer(Modifier.height(12.dp))
+    // Unavailability first — it outranks people on the band (user 2026-12-09).
+    if (roster.closed.isNotEmpty()) {
+        Text(
+            stringResource(R.string.schedule_closed, roster.closed.size, SlotRoster.names(roster.closed)),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Bold,
+            color = RosterViolet,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+    }
+    if (roster.engaged.isNotEmpty()) {
+        Text(
+            stringResource(R.string.schedule_engaged, roster.engaged.size, SlotRoster.names(roster.engaged)),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = RosterViolet,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+    }
     if (roster.playing.isNotEmpty()) {
         Text(
             stringResource(R.string.schedule_playing, roster.playing.size, SlotRoster.names(roster.playing)),
             style = MaterialTheme.typography.bodySmall,
-            color = Color.Black,
+            color = RosterViolet,
+            fontSize = 14.sp,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )

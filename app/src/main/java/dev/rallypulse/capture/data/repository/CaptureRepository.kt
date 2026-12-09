@@ -316,12 +316,16 @@ class CaptureRepository(context: Context) {
 
     suspend fun groupRolesFor(messageIds: List<Long>) = db.messages().rolesFor(messageIds)
 
-    /** Replace-on-rerun so a re-run with the same provider updates verdicts. */
+    /** Replace-on-rerun so a re-run with the same provider updates verdicts.
+     *  Delete happens ONCE per message — one message can now yield MULTIPLE
+     *  events ("salle occupée jeudi soir, vendredi et dimanche matin" = 3
+     *  closures sharing a message_id, user 2026-12-09); deleting per event
+     *  would let each new insert wipe its siblings. */
     suspend fun storeExtraction(events: List<ValidatedEvent>, provider: String, modelId: String?) {
         val now = System.currentTimeMillis()
         db.extractedEvents().apply {
+            events.map { it.messageId }.distinct().forEach { deleteForMessage(it, provider) }
             for (e in events) {
-                deleteForMessage(e.messageId, provider)
                 insert(
                     ExtractedEventEntity(
                         messageId = e.messageId,

@@ -164,6 +164,7 @@ class LiteRtLmExtractor(context: Context) {
     suspend fun extract(
         timezoneId: String,
         batch: List<ExtractionInput>,
+        onEvents: suspend (List<ValidatedEvent>) -> Unit = {},
     ): DeepseekExtractor.Result = withContext(Dispatchers.IO) {
         val e = engine ?: throw DeepseekExtractor.ExtractionException("modèle LiteRT-LM non chargé")
         require(batch.isNotEmpty()) { "empty batch" }
@@ -171,11 +172,34 @@ class LiteRtLmExtractor(context: Context) {
         var events = emptyList<ValidatedEvent>()
         var failures = 0
         for (chunk in batch.chunked(CHUNK_SIZE)) {
+            // A chunk is only truly answered when EVERY message id came back.
+            // 2026-12-09 (Enzo): a 4-message chunk returned 1 object, the run
+            // called it success, and Enzo's closure announcement was silently
+            // never extracted — the model returns partial arrays.
+            val covered = HashSet<Long>()
             try {
-                events += extractChunk(e, timezoneId, chunk)
-            } catch (pe: ExtractionParseException) {
-                failures++
-                CaptureLog.d("litertlm: chunk of ${chunk.size} failed after retry, kept pending")
+                val got = extractChunk(e, timezoneId, chunk)
+                events += got
+                onEvents(got) // persist per chunk — the 1.7B run is long; EMUI kills processes
+                covered += got.map { it.messageId }
+            } catch (_: ExtractionParseException) { /* whole chunk dead — rescue below */ }
+            val missing = chunk.filter { it.id !in covered }
+            if (missing.isNotEmpty()) {
+                CaptureLog.d("litertlm: ${missing.size}/${chunk.size} unanswered, retrying per message")
+                for (one in missing) {
+                    try {
+                        val got = extractChunk(e, timezoneId, listOf(one))
+                        events += got
+                        onEvents(got)
+                        covered += one.id
+                    } catch (t: Throwable) {
+                        // Why does the 1.7B miss single messages? Failure class
+                        // only — the parser's message can embed model output
+                        // snippets, and echoes must never reach the log (PRD §11).
+                        CaptureLog.d("litertlm: msg ${one.id} rescue failed: ${t.javaClass.simpleName}")
+                    }
+                }
+                if (covered.isEmpty()) failures++
             }
         }
         if (events.isEmpty() && failures > 0) {
@@ -192,20 +216,26 @@ class LiteRtLmExtractor(context: Context) {
     ): List<ValidatedEvent> {
         val ids = batch.map { it.id }
         val prompt = ExtractionPrompt.batchUserPrompt(timezoneId, batch)
-        val raw = send(engine, prompt, responseFormat = EVENTS_FORMAT)
+        val raw = send(engine, prompt, responseFormat = EVENTS_FORMAT, batch = batch)
         val payload = extractEventsArray(raw)
         return try {
             ExtractionParser.parse(payload, ids)
         } catch (pe: ExtractionParseException) {
-            // Grammar decoding can be refused by a model whose template the
-            // runtime doesn't support; fall back to the same blunt reminder
-            // the API path uses. Never log the echo (PRD §11).
-            CaptureLog.d("litertlm: parse failed, retrying without grammar")
+            // Lengths only (no echo): 0/tiny = generation died or was refused,
+            // huge = the model rambled past the grammar. Diagnoses the
+            // 2026-12-09 "2/16 events" run without touching message content.
+            CaptureLog.d("litertlm: parse failed (grammar on, raw=${raw.length}), retrying without grammar")
             val raw2 = send(
                 engine,
                 prompt + "\nRÉPONDS UNIQUEMENT PAR LE TABLEAU JSON, RIEN D'AUTRE.",
+                batch = batch,
             )
-            ExtractionParser.parse(extractEventsArray(raw2), ids)
+            try {
+                ExtractionParser.parse(extractEventsArray(raw2), ids)
+            } catch (pe2: ExtractionParseException) {
+                CaptureLog.d("litertlm: parse failed too (grammar off, raw2=${raw2.length})")
+                throw pe2
+            }
         }
     }
 
@@ -217,12 +247,17 @@ class LiteRtLmExtractor(context: Context) {
         engine: Engine,
         prompt: String,
         responseFormat: ResponseFormat? = null,
+        batch: List<ExtractionInput> = emptyList(),
     ): String {
         val convo = engine.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(ExtractionPrompt.EXTRACTION_SYSTEM),
                 samplerConfig = SamplerConfig(topK = 1, topP = 0.9, temperature = 0.1),
                 enableResponseFormat = true,
+                // One full event is ~180 tokens; the library default cut the
+                // array after the first object (Enzo's 3 closures arrived as 1,
+                // 2026-12-09). Ask for room proportional to the batch.
+                maxOutputToken = 1024 + batch.size * 400,
             ),
         )
         return try {

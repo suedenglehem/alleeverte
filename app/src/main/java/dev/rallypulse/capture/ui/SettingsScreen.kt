@@ -30,7 +30,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.rallypulse.capture.BuildConfig
 import dev.rallypulse.capture.R
 import dev.rallypulse.capture.data.db.SourceGroupEntity
 import kotlinx.coroutines.delay
@@ -139,23 +142,17 @@ fun SettingsScreen(
                     valueRange = 5f..60f,
                     steps = 10,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.settings_llm_period_range),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
+                // ONE Text, not two adjacent ones: this toolchain's Compose merges
+                // adjacent text composables into a single semantics node, the
+                // merged one is never drawn, and its layout space stays as a huge
+                // blank band above the buttons (user 2026-12-09 — the "20 empty
+                // lines" in Parameters). Single Text = no adjacency = no ghost gap.
+                Text(
+                    stringResource(R.string.settings_llm_period_range) + " · " +
                         lastRunLabel(lastRun, nowTick),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
                 // Two rows of two: four buttons in one Row overflowed the P30 width
                 // and crushed "Diagnostic"/"Retour" into empty slivers (2026-12-08).
@@ -179,6 +176,17 @@ fun SettingsScreen(
                     contentPadding = smallButtonPadding(),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.diag_title), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+
+                // Version stamp under the diagnostic button too, on the user's
+                // explicit ask (2026-12-09): "avtt b 112233" = variant + commit.
+                Text(
+                    "avtt ${BuildConfig.BUILD_VARIANT.lowercase()} ${BuildConfig.GIT_COMMIT}",
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
                 // Version stamp moved to the "À propos" page (user 2026-12-09).
             }

@@ -33,7 +33,7 @@
 
     <!-- EMUI / battery exemption guidance (Phase 0 field finding) -->
     <string name="onboarding_emui_title">Empêcher le téléphone de couper la capture</string>
-    <string name="onboarding_emui_body">Sur Huawei/EMUI (et certains autres constructeurs), le système tue les applications en arrière-plan : la capture s’arrête sans prévenir.\n\nRéglez : Paramètres → Batterie → Lancement d’application → AVTT → Manuel, puis activez Auto-lancement, Lancement en arrière-plan et Fenêtre d’animation.\n\nNote : après un redémarrage, l’autorisation reste accordée mais l’écouteur n’est relancé qu’au démarrage d’AVTT — un trou de capture est possible jusqu’à là.</string>
+    <string name="onboarding_emui_body">Sur Huawei/EMUI (et certains autres constructeurs), le système tue les applications en arrière-plan : la capture s’arrête sans prévenir.\n\nRéglez : Paramètres → Batterie → Lancement d’application → AVTT → Manuel, puis activez Auto-lancement, Lancement en arrière-plan et Fenêtre d’animation.\n\nNote : après un redémarrage, l’autorisation reste accordée mais la capture n’est relancée qu’au démarrage d’AVTT — un trou de capture est possible jusqu’à là.</string>
 
     <!-- Activity feed -->
     <string name="feed_title">Vos messages</string>
@@ -44,7 +44,7 @@
     <string name="health_healthy">Capture active</string>
     <string name="health_stalled">Capture inactive depuis plus d’une heure (groupe en sourdine ? DND ? téléphone en veille ?)</string>
     <string name="health_silent">Aucune notification observée depuis plus de 24 h — vérifiez l’accès et la batterie</string>
-    <string name="health_unbound">Écouteur déconnecté — relancez AVTT (l’autorisation reste accordée)</string>
+    <string name="health_unbound">Capture des messages est arrêtée — relancez AVTT (l’autorisation reste accordée)</string>
     <string name="health_no_permission">Accès aux notifications requis</string>
 
     <!-- Settings (group presets are redefinable) -->
@@ -91,6 +91,7 @@
     <string name="schedule_now">EN COURS</string>
     <string name="schedule_engaged">Engagés (%1$d) : %2$s</string>
     <string name="schedule_playing">Cherche partenaire (%1$d) : %2$s</string>
+    <string name="schedule_closed">Indisponible (%1$d) : %2$s</string>
 
     <!-- Extraction (Phase 2, external LLM API — DeepSeek was the test provider) -->
     <string name="extract_title">Configuration LLM</string>
@@ -129,6 +130,7 @@
     <string name="extract_rerun">Ré-extraire</string>
     <string name="extract_group_engaged">Engagés</string>
     <string name="extract_group_playing">Envie de jouer</string>
+    <string name="extract_group_closed">Salle prise</string>
     <string name="extract_group_other">Autres</string>
     <string name="extract_running">Extraction en cours…</string>
     <string name="extract_review_header">%1$d événement(s) à vérifier</string>

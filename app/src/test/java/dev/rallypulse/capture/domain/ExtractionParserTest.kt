@@ -57,6 +57,27 @@ class ExtractionParserTest {
         assertEquals(IntentType.ATTENDANCE_CANCELLATION, e.intent)
     }
 
+    @Test fun `foreign message_id falls back to positional, never a ghost row`() {
+        // The on-device 1.7B echoes "message_id":1 whatever the batch ids are
+        // (Enzo's closure, 2026-12-09). Before the fix such an event landed on
+        // message 1 (or vanished) while the real message stayed pending forever.
+        val raw = """[{"message_id":1,"intent":"PARTIAL_CLOSURE","person":"Enzo",
+            "date_start":"2026-12-10","time_start":"20:00","time_end":null,
+            "confidence":0.9,"requires_review":false,"reason":"Salle occupée"}]"""
+        val e = ExtractionParser.parse(raw, expectedIds = listOf(42L)).single()
+        assertEquals(42L, e.messageId)
+        assertEquals(IntentType.PARTIAL_CLOSURE, e.intent)
+        assertTrue("foreign id must ask for review", e.requiresReview)
+    }
+
+    @Test fun `in-batch message_id wins and needs no review`() {
+        val raw = """[{"message_id":42,"intent":"CLUB_CLOSURE","confidence":0.95,
+            "requires_review":false,"reason":"Fermeture"}]"""
+        val e = ExtractionParser.parse(raw, expectedIds = listOf(42L)).single()
+        assertEquals(42L, e.messageId)
+        assertTrue(!e.requiresReview)
+    }
+
     @Test fun `unknown intent downgraded to AMBIGUOUS with review flag`() {
         val e = parseOne("""{"message_id":1,"intent":"PROBABLY_COMING","confidence":0.99}""")
         assertEquals(IntentType.AMBIGUOUS, e.intent)

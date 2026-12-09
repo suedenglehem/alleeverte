@@ -67,6 +67,7 @@ fun ExtractionScreen(vm: AppViewModel, nav: NavTo, onBack: () -> Unit) {
     val savedLabel = stringResource(R.string.extract_save_config)
     val engagedLabel = stringResource(R.string.extract_group_engaged)
     val playingLabel = stringResource(R.string.extract_group_playing)
+    val closedLabel = stringResource(R.string.extract_group_closed)
     val otherLabel = stringResource(R.string.extract_group_other)
 
     LaunchedEffect(Unit) { vm.refreshExtractionQueue() }
@@ -340,10 +341,12 @@ fun ExtractionScreen(vm: AppViewModel, nav: NavTo, onBack: () -> Unit) {
                     }
                     val engaged = events.filter { groupOf(it) == EventGroup.ENGAGED }
                     val playing = events.filter { groupOf(it) == EventGroup.PLAYING }
+                    val closed = events.filter { groupOf(it) == EventGroup.CLOSED }
                     val other = events.filter { groupOf(it) == EventGroup.OTHER }
                     for ((title, group) in listOf(
                         engagedLabel to engaged,
                         playingLabel to playing,
+                        closedLabel to closed,
                         otherLabel to other,
                     )) {
                         if (group.isEmpty()) continue

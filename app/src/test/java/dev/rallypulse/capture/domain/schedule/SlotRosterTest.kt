@@ -16,6 +16,7 @@ class SlotRosterTest {
     )
     private val unsupervised = ScheduleSlot(start = 18 * 60, end = 19 * 60, kind = "LIBRE")
     private val ville = ScheduleSlot(start = 19 * 60, end = 20 * 60, kind = "RESERVED_VILLE", label = "Ville de Paris")
+    private val activity = ScheduleSlot(start = 18 * 60, end = 20 * 60, kind = "ACTIVITY", label = "Cours enfants")
 
     private fun ev(
         person: String,
@@ -87,10 +88,47 @@ class SlotRosterTest {
         assertTrue(SlotRoster.compute("2026-12-09", listOf(ev2), supervised).isEmpty)
     }
 
-    @Test fun `wrong day does not join, unavailable slots have no roster`() {
+    @Test fun `wrong day does not join, busy bands show their roster too`() {
         val ev2 = ev("Pierre", "ATTENDANCE_COMMITMENT", date = "2026-12-11")
         assertTrue(SlotRoster.compute("2026-12-09", listOf(ev2), supervised).isEmpty)
-        assertTrue(SlotRoster.compute("2026-12-09", listOf(ev("Pierre", "WANT_TO_PLAY")), ville).isEmpty)
+        // User 2026-12-09: an intention overlapping ANY band (activity, Ville
+        // stripe) must show — compute() no longer gates on availability.
+        val villeEv = ev("Francis", "WANT_TO_PLAY", start = "19:30")
+        assertTrue(SlotRoster.compute("2026-12-09", listOf(villeEv), ville).playing.contains("Francis"))
+    }
+
+    @Test fun `closure with no person still occupies its band`() {
+        // "La salle est prise jeudi soir" — person may be null (user 2026-12-09).
+        val closure = SlotRoster.event(
+            SlotEventView(null, "CLUB_CLOSURE", "2026-12-10", "18:00", "22:00", "UNREVIEWED", 1, 9),
+        )
+        check(closure != null)
+        val evening = ScheduleSlot(start = 18 * 60, end = 22 * 60, kind = "LIBRE", responsibles = listOf("Serge"))
+        val roster = SlotRoster.compute("2026-12-10", listOf(closure), evening)
+        assertEquals(listOf("Salle prise"), roster.closed)
+        assertTrue(roster.engaged.isEmpty())
+    }
+
+    @Test fun `closure names whoever takes the hall`() {
+        val enzo = ev("Enzo", "PARTIAL_CLOSURE", date = "2026-12-10", start = "19:00", end = "21:00")
+        val evening = ScheduleSlot(start = 18 * 60, end = 22 * 60, kind = "LIBRE", responsibles = listOf("Serge"))
+        assertEquals(listOf("Enzo"), SlotRoster.compute("2026-12-10", listOf(enzo), evening).closed)
+    }
+
+    @Test fun `closure over an already-occupied band still shows`() {
+        // User 2026-12-09, twice: "une salle occupée c'est une indisponibilité"
+        // — an announced occupation shows on EVERY overlapping band, activity
+        // and Ville included. The messages outrank the weekly planning.
+        val restated = ev("Enzo", "PARTIAL_CLOSURE", date = "2026-12-10", start = "19:00", end = "21:00")
+        assertEquals(listOf("Enzo"), SlotRoster.compute("2026-12-10", listOf(restated), activity).closed)
+        assertEquals(listOf("Enzo"), SlotRoster.compute("2026-12-10", listOf(restated), ville).closed)
+    }
+
+    @Test fun `people intents still show on busy bands`() {
+        // Only CLOSURES obey the planning; a WANT_TO_PLAY across the hall does not.
+        val francis = ev("Francis", "WANT_TO_PLAY", start = "10:30", end = "11:00", date = "2026-12-09")
+        val sportSante = ScheduleSlot(start = 9 * 60 + 30, end = 14 * 60, kind = "ACTIVITY", label = "Sport Santé Seniors")
+        assertTrue(SlotRoster.compute("2026-12-09", listOf(francis), sportSante).playing.contains("Francis"))
     }
 
     @Test fun `names de-dup case-insensitively and sort alphabetically`() {

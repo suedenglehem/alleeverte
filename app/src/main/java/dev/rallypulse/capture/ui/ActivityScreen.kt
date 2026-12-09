@@ -75,6 +75,7 @@ fun countEventsPerMessage(events: List<EventWithSource>): Map<Long, MessageEvent
         map[e.event.messageId] = when (group) {
             EventGroup.ENGAGED -> prev.copy(total = prev.total + 1, engaged = prev.engaged + 1)
             EventGroup.PLAYING -> prev.copy(total = prev.total + 1, playing = prev.playing + 1)
+            EventGroup.CLOSED -> prev.copy(total = prev.total + 1, other = prev.other + 1)
             EventGroup.OTHER -> prev.copy(total = prev.total + 1, other = prev.other + 1)
         }
     }

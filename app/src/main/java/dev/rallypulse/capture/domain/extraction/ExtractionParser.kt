@@ -60,6 +60,7 @@ object ExtractionParser {
                 extraReview = partial,
                 fallbackMessageId = expectedIds.getOrNull(i),
                 fallbackReliable = positionalReliable,
+                allowedIds = expectedIds.toSet(),
             )
         }
     }
@@ -122,15 +123,20 @@ object ExtractionParser {
         extraReview: Boolean = false,
         fallbackMessageId: Long? = null,
         fallbackReliable: Boolean = true,
+        allowedIds: Set<Long> = emptySet(),
     ): ValidatedEvent? {
-        // An event with no resolvable message id cannot be shown with its
-        // source (PRD §7.5) — drop it rather than store an unattributable ghost.
-        val resolvedId = d.messageId ?: fallbackMessageId ?: return null
-        val positionalGuess = d.messageId == null && fallbackMessageId != null
+        // An id the model invented (the on-device 1.7B answers "message_id":1
+        // whatever the real ids are, 2026-12-09) must NOT win: it would land
+        // the event on an unrelated message while the real one stays pending
+        // forever. A foreign id degrades to positional attribution + review.
+        val modelId = d.messageId?.takeIf { allowedIds.isEmpty() || it in allowedIds }
+        val foreignId = d.messageId != null && modelId == null
+        val positionalGuess = modelId == null && fallbackMessageId != null
+        val resolvedId = modelId ?: fallbackMessageId ?: return null
         val intent = IntentType.entries.firstOrNull { it.name.equals(d.intent.trim(), ignoreCase = true) }
         val confidence = (d.confidence ?: 0.0).coerceIn(0.0, 1.0)
         val flagged = intent == null || d.requiresReview == true || confidence < REVIEW_THRESHOLD ||
-            extraReview || (positionalGuess && !fallbackReliable)
+            extraReview || foreignId || (positionalGuess && !fallbackReliable)
         return ValidatedEvent(
             messageId = resolvedId,
             intent = intent ?: IntentType.AMBIGUOUS,

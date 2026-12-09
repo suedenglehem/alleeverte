@@ -15,6 +15,7 @@ import dev.rallypulse.capture.data.extract.ExtractionConfig
 import dev.rallypulse.capture.data.extract.LiteRtLmExtractor
 import dev.rallypulse.capture.domain.extraction.ExtractionInput
 import dev.rallypulse.capture.domain.extraction.ExtractionParseException
+import dev.rallypulse.capture.domain.extraction.ValidatedEvent
 import dev.rallypulse.capture.domain.schedule.ClubSchedule
 import dev.rallypulse.capture.domain.schedule.ScheduleLoader
 import dev.rallypulse.capture.data.db.ObservedTitle
@@ -506,15 +507,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         text = m.text,
                     )
                 }
-                val out = if (litert) litertExtractor.extract(prefs.timezoneId, inputs)
-                          else extractor.extract(prefs.timezoneId, inputs)
+                // Persist per chunk (2026-12-09 — the real reason Enzo's closures
+                // never showed): a 15-min on-device run ended in a force-stop and
+                // the in-memory results evaporated before the final store. Every
+                // chunk now lands in Room the moment it completes.
                 val modelId = if (litert) litertExtractor.model else extractor.model
-                repo.storeExtraction(out.events, provider, modelId)
+                val onEvents: suspend (List<ValidatedEvent>) -> Unit = { evs ->
+                    if (evs.isNotEmpty()) repo.storeExtraction(evs, provider, modelId)
+                }
+                val out = if (litert) litertExtractor.extract(prefs.timezoneId, inputs, onEvents)
+                          else extractor.extract(prefs.timezoneId, inputs, onEvents)
                 recordLlmRun() // any run — tap or periodic — stamps "last LLM run"
                 val review = out.events.count { it.requiresReview }
                 _extractionStatus.value = "${out.events.size} événement(s) extrait(s)" +
                     if (review > 0) " · $review à vérifier" else ""
-                _unextractedCount.value = (_unextractedCount.value - inputs.size).coerceAtLeast(0)
+                // Re-read from the DB: messages whose chunk failed keep no rows
+                // and stay pending — decrementing by inputs.size lied "0 en
+                // attente" while Enzo's message was never extracted (2026-12-09).
+                _unextractedCount.value = repo.messagesForExtraction(provider, 500).size
             } catch (e: DeepseekExtractor.ExtractionException) {
                 _extractionStatus.value = e.message
             } catch (e: ExtractionParseException) {
