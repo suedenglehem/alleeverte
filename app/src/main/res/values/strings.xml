@@ -36,7 +36,7 @@
     <string name="onboarding_emui_body">Sur Huawei/EMUI (et certains autres constructeurs), le système tue les applications en arrière-plan : la capture s’arrête sans prévenir.\n\nRéglez : Paramètres → Batterie → Lancement d’application → RallyPulse → Manuel, puis activez Auto-lancement, Lancement en arrière-plan et Fenêtre d’animation.\n\nNote : après un redémarrage, l’autorisation reste accordée mais l’écouteur n’est relancé qu’au démarrage de RallyPulse — un trou de capture est possible jusqu’à là.</string>
 
     <!-- Activity feed -->
-    <string name="feed_title">Flux du club</string>
+    <string name="feed_title">Vos messages</string>
     <string name="feed_empty">Aucun message capturé pour l’instant.</string>
     <string name="feed_summary_note">Certaines lignes viennent du résumé de la notification (date à confiance réduite).</string>
 
@@ -64,6 +64,17 @@
     <string name="nav_menu">Menu de navigation</string>
     <string name="nav_menu_messages">Messages</string>
     <string name="nav_menu_back">Retour</string>
+
+    <!-- Feed (mock 2026-12-08 "Vos messages": stats, search, filter pills, badges) -->
+    <string name="feed_search">Rechercher…</string>
+    <string name="feed_stat_events">%1$d événements</string>
+    <string name="feed_stat_messages">%1$d messages</string>
+    <string name="feed_pill_all">Tous</string>
+    <string name="feed_pill_non_extracted">Événements non extraits</string>
+    <string name="feed_pill_engaged">Engagés</string>
+    <string name="feed_pill_playing">Envie de jouer</string>
+    <string name="feed_pill_other">Autres</string>
+    <string name="feed_badge_events">%1$d évt.</string>
 
     <!-- Planning de la salle (sliding pages; LIBRE slots are the slots of interest) -->
     <string name="schedule_title">Planning</string>
