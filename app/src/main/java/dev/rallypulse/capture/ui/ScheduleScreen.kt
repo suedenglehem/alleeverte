@@ -64,7 +64,7 @@ import java.time.ZoneId
  * Pages use plain Columns (a day has ≤8 slots, nothing to virtualize).
  */
 @Composable
-fun ScheduleScreen(vm: AppViewModel, onBack: () -> Unit) {
+fun ScheduleScreen(vm: AppViewModel, nav: NavTo) {
     val schedule = vm.schedule.collectAsState().value
     // Intentions extracted from the messages, projected onto the slots
     // (user 2026-12-08: the Planning cards are the "who's coming tonight" board).
@@ -88,18 +88,9 @@ fun ScheduleScreen(vm: AppViewModel, onBack: () -> Unit) {
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    stringResource(R.string.schedule_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                OutlinedButton(onClick = onBack) { Text(stringResource(R.string.schedule_back)) }
-            }
+            // Header: title + the ⋮ nav menu (user 2026-12-08: the big
+            // "Messages" button is gone — the menu does all navigation).
+            NavHeader(stringResource(R.string.schedule_title), nav, AppPage.PLANNING)
             if (schedule == null || schedule.days.isEmpty()) {
                 Text(
                     stringResource(R.string.schedule_empty),

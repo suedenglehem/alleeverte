@@ -36,28 +36,24 @@ import dev.rallypulse.capture.data.db.SourceGroupEntity
  * Activity feed (PRD 9.2/9.5): health banner on top, captured messages below.
  * The banner never reads "all good" — HEALTHY means "capture active, last
  * notification observed X ago", degraded states are explicit questions.
- * Header is minimal by user request (2026-12-08): no title label, two centered
- * buttons (Planning, Paramètres); diagnostics moved into Paramètres.
+ * Header (user 2026-12-08, menu redesign): title + top-right ⋮ nav menu —
+ * the two floating buttons (Planning, Paramètres) are gone; diagnostics live
+ * in Paramètres.
  */
 @Composable
 fun ActivityScreen(
     vm: AppViewModel,
-    onOpenSettings: () -> Unit,
-    onOpenSchedule: () -> Unit,
+    nav: NavTo,
 ) {
     val state by vm.state.collectAsState()
     val health by vm.health.collectAsState()
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Header: title + the ⋮ nav menu (user 2026-12-08: the two floating
+            // "Planning"/"Paramètres" buttons in the middle of the page are gone).
+            NavHeader(stringResource(R.string.nav_menu_messages), nav, AppPage.FEED)
             HealthBanner(health)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            ) {
-                OutlinedButton(onClick = onOpenSchedule) { Text(stringResource(R.string.schedule_title)) }
-                OutlinedButton(onClick = onOpenSettings) { Text(stringResource(R.string.settings_title)) }
-            }
             FeedList(
                 messages = state.messages,
                 groups = state.groups,

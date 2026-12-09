@@ -54,7 +54,7 @@ import dev.rallypulse.capture.domain.extraction.IntentType
  * show/hide moved into the field, everything below the tabs scrolls.
  */
 @Composable
-fun ExtractionScreen(vm: AppViewModel, onBack: () -> Unit) {
+fun ExtractionScreen(vm: AppViewModel, nav: NavTo, onBack: () -> Unit) {
     val busy by vm.extractionBusy.collectAsState()
     val status by vm.extractionStatus.collectAsState()
     val events by vm.extractedEvents.collectAsState()
@@ -108,21 +108,9 @@ fun ExtractionScreen(vm: AppViewModel, onBack: () -> Unit) {
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.extract_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    OutlinedButton(
-                        onClick = onBack,
-                        contentPadding = ButtonDefaults.TextButtonContentPadding,
-                    ) { Text(stringResource(R.string.onboarding_back)) }
-                }
+                // Header: title + the ⋮ nav menu, "Retour" as a menu entry
+                // (user 2026-12-08: the "Retour" button is gone from the header).
+                NavHeader(stringResource(R.string.extract_title), nav, onBack = onBack)
 
                 // Backend tabs — LiteRT-LM first (primary), DeepSeek is the
                 // backend actually usable on this device today.

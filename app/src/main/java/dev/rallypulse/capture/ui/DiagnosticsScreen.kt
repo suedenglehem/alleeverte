@@ -32,14 +32,16 @@ import dev.rallypulse.capture.R
  * feasibility reruns only (PRD 10.4 spike tooling, kept alive honestly).
  */
 @Composable
-fun DiagnosticsScreen(vm: AppViewModel, onBack: () -> Unit) {
+fun DiagnosticsScreen(vm: AppViewModel, nav: NavTo, onBack: () -> Unit) {
     val context = LocalContext.current
     var enabled by remember { mutableIntStateOf(if (vm.diagnosticsEnabled) 1 else 0) }
     var count by remember { mutableIntStateOf(vm.diagnosticsRecordCount()) }
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.diag_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            // Header: title + the ⋮ nav menu with "Retour" (user 2026-12-08:
+            // the big full-width "Messages" button at the bottom is gone).
+            NavHeader(stringResource(R.string.diag_title), nav, onBack = onBack)
             Text(stringResource(R.string.diag_note), style = MaterialTheme.typography.bodySmall)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -99,9 +101,6 @@ fun DiagnosticsScreen(vm: AppViewModel, onBack: () -> Unit) {
                 ) { Text(stringResource(R.string.diag_clear)) }
             }
             Text("journaux : $count enregistrements", style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.diag_back))
-            }
         }
     }
 }

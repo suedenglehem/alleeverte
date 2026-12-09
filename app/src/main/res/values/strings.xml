@@ -59,9 +59,14 @@
     <string name="settings_timezone">Fuseau horaire : %1$s</string>
     <string name="settings_slot">Créneau : %1$d minutes</string>
 
+    <!-- Top-right ⋮ navigation menu (user decision 2026-12-08: replaces all
+         the big navigation buttons on every page) -->
+    <string name="nav_menu">Menu de navigation</string>
+    <string name="nav_menu_messages">Messages</string>
+    <string name="nav_menu_back">Retour</string>
+
     <!-- Planning de la salle (sliding pages; LIBRE slots are the slots of interest) -->
     <string name="schedule_title">Planning</string>
-    <string name="schedule_back">Messages</string>
     <string name="schedule_empty">Planning non chargé.</string>
     <string name="schedule_summary_libre">Libre : %1$s</string>
     <string name="schedule_summary_encadre">Encadré : %1$s</string>
@@ -111,6 +116,5 @@
     <string name="diag_export">Exporter le journal</string>
     <string name="diag_export_corpus">Exporter la base (corpus)</string>
     <string name="diag_clear">Vider le journal</string>
-    <string name="diag_back">Messages</string>
     <string name="diag_note">Le journal de diagnostic est réservé aux reprises de faisabilité : la base locale Room est le stockage principal.</string>
 </resources>

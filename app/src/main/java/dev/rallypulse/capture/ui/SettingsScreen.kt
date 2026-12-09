@@ -41,7 +41,7 @@ import dev.rallypulse.capture.data.db.SourceGroupEntity
 @Composable
 fun SettingsScreen(
     vm: AppViewModel,
-    onBack: () -> Unit,
+    nav: NavTo,
     onOpenDiagnostics: () -> Unit = {},
     onOpenExtraction: () -> Unit = {},
     onOpenMembers: () -> Unit = {},
@@ -59,7 +59,9 @@ fun SettingsScreen(
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                // Header: title + the ⋮ nav menu (the "Retour" button at the
+                // bottom of the page is gone — navigation lives in the menu).
+                NavHeader(stringResource(R.string.settings_title), nav, AppPage.SETTINGS)
                 Text(stringResource(R.string.settings_groups_intro), style = MaterialTheme.typography.bodySmall)
 
                 state.groups.forEach { group ->
@@ -120,21 +122,11 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f),
                     ) { Text("Membres", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
                 }
-                Row(
+                OutlinedButton(
+                    onClick = onOpenDiagnostics,
+                    contentPadding = smallButtonPadding(),
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = onOpenDiagnostics,
-                        contentPadding = smallButtonPadding(),
-                        modifier = Modifier.weight(1f),
-                    ) { Text(stringResource(R.string.diag_title), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
-                    OutlinedButton(
-                        onClick = onBack,
-                        contentPadding = smallButtonPadding(),
-                        modifier = Modifier.weight(1f),
-                    ) { Text(stringResource(R.string.onboarding_back), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
-                }
+                ) { Text(stringResource(R.string.diag_title), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
             }
         }
     }

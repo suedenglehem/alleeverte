@@ -13,7 +13,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.rallypulse.capture.ui.ActivityScreen
+import dev.rallypulse.capture.ui.AppPage
 import dev.rallypulse.capture.ui.AppViewModel
+import dev.rallypulse.capture.ui.NavTo
 import dev.rallypulse.capture.ui.DiagnosticsScreen
 import dev.rallypulse.capture.ui.ExtractionScreen
 import dev.rallypulse.capture.ui.MembersScreen
@@ -70,36 +72,42 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Routes: onboarding until finished, then feed; diagnostics and settings are sub-routes. */
+/**
+ * Routes (user decision 2026-12-08, menu redesign): one page enum driven by
+ * the top-right ⋮ menu (Planning / Messages / Paramètres, + "Retour" on
+ * sub-pages). Onboarding runs until finished; diagnostics, Configuration LLM
+ * and Membres are sub-pages reached from Paramètres.
+ */
 @Composable
 fun RootScreen(vm: AppViewModel = viewModel()) {
     val state by vm.state.collectAsState()
+    var page by remember { mutableStateOf(AppPage.PLANNING) }
     var showDiagnostics by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
     var showExtraction by remember { mutableStateOf(false) }
     var showMembers by remember { mutableStateOf(false) }
-    // Planning is the home screen (user decision 2026-12-08): open at launch,
-    // the feed stays reachable via "Retour au flux" / "Planning" buttons.
-    var showSchedule by remember { mutableStateOf(true) }
+    // Planning is the home screen (user decision 2026-12-08): open at launch.
+    // Menu navigation leaves any sub-page (Diagnostic/LLM/Membres) too.
+    val nav: NavTo = { p ->
+        showDiagnostics = false
+        showExtraction = false
+        showMembers = false
+        page = p
+    }
 
     when {
-        showDiagnostics -> DiagnosticsScreen(vm, onBack = { showDiagnostics = false })
-        showExtraction -> ExtractionScreen(vm, onBack = { showExtraction = false })
-        showMembers -> MembersScreen(vm, onBack = { showMembers = false })
-        showSettings -> SettingsScreen(
+        showDiagnostics -> DiagnosticsScreen(vm, nav, onBack = { showDiagnostics = false })
+        showExtraction -> ExtractionScreen(vm, nav, onBack = { showExtraction = false })
+        showMembers -> MembersScreen(vm, nav, onBack = { showMembers = false })
+        page == AppPage.SETTINGS -> SettingsScreen(
             vm,
-            onBack = { showSettings = false },
+            nav,
             onOpenDiagnostics = { showDiagnostics = true },
             onOpenExtraction = { showExtraction = true },
             onOpenMembers = { showMembers = true },
         )
-        showSchedule -> ScheduleScreen(vm, onBack = { showSchedule = false })
+        page == AppPage.PLANNING -> ScheduleScreen(vm, nav)
         !state.onboarded -> OnboardingScreen(vm)
-        else -> ActivityScreen(
-            vm,
-            onOpenSettings = { showSettings = true },
-            onOpenSchedule = { showSchedule = true },
-        )
+        else -> ActivityScreen(vm, nav)
     }
 }
 

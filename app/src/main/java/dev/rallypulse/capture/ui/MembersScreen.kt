@@ -42,7 +42,7 @@ import kotlinx.serialization.json.Json
  * (identity confidence 0.9); otherwise identity is admin-confirmed only.
  */
 @Composable
-fun MembersScreen(vm: AppViewModel, onBack: () -> Unit) {
+fun MembersScreen(vm: AppViewModel, nav: NavTo, onBack: () -> Unit) {
     val senders by vm.observedSenders.collectAsState()
     val members by vm.members.collectAsState()
 
@@ -59,14 +59,7 @@ fun MembersScreen(vm: AppViewModel, onBack: () -> Unit) {
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Membres du club", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                OutlinedButton(onClick = onBack) { Text("Retour") }
-            }
+            NavHeader("Membres du club", nav, onBack = onBack)
             Text(
                 "WhatsApp n'envoie que le nom affiché. Deux personnes portant le même pseudo sont " +
                     "indistinguables pour l'appli : déclarez les vrais noms, ajoutez les pseudos utilisés, " +
