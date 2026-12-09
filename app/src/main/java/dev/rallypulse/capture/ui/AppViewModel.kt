@@ -50,12 +50,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // On-device PRIMARY backend (docs/LLM_PHASE2_PLAN.md): zero network.
     private val litertExtractor = LiteRtLmExtractor(application)
 
-    /** Which tab is active on the extraction screen (persisted per session). */
+    /** Which tab is active on the extraction screen — persisted in prefs so the
+     *  choice survives leaving the screen ("Retour") and app restarts. */
     enum class ExtractBackend { DEEPSEEK, LITERT }
-    private val _extractBackend = MutableStateFlow(ExtractBackend.DEEPSEEK)
+    private val _extractBackend = MutableStateFlow(
+        if (extractionConfig.backend == ExtractionConfig.BACKEND_DEEPSEEK) ExtractBackend.DEEPSEEK
+        else ExtractBackend.LITERT,
+    )
     val extractBackend: StateFlow<ExtractBackend> = _extractBackend.asStateFlow()
 
-    fun setExtractBackend(b: ExtractBackend) { _extractBackend.value = b }
+    fun setExtractBackend(b: ExtractBackend) {
+        _extractBackend.value = b
+        extractionConfig.backend = when (b) {
+            ExtractBackend.LITERT -> ExtractionConfig.BACKEND_LITERT
+            ExtractBackend.DEEPSEEK -> ExtractionConfig.BACKEND_DEEPSEEK
+        }
+    }
 
     /** *.litertlm bundles in the app's external files/models/ dir (user copies them there). */
     private val _litertModels = MutableStateFlow(litertExtractor.availableModels)

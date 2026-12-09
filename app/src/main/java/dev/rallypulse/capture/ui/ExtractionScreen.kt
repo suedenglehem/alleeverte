@@ -80,7 +80,16 @@ fun ExtractionScreen(vm: AppViewModel, onBack: () -> Unit) {
     var testing by remember { mutableStateOf(false) }
     LaunchedEffect(busy) { if (!busy) testing = false }
 
-    var backend by remember { mutableStateOf(Backend.DEEPSEEK) }
+    // Backend choice lives in the ViewModel (survives leaving the screen).
+    // BUG FIX 2026-12-08: this used to be screen-local remember(DEEPSEEK), so
+    // leaving via "Retour" and coming back re-initialized it to API externe and
+    // the LaunchedEffect below pushed that default over the user's LiteRT pick.
+    var backend by remember {
+        mutableStateOf(
+            if (vm.extractBackend.value == AppViewModel.ExtractBackend.LITERT) Backend.LITERT
+            else Backend.DEEPSEEK,
+        )
+    }
     // Keep the VM's active backend (drives runExtraction's provider) in sync.
     LaunchedEffect(backend) {
         vm.setExtractBackend(

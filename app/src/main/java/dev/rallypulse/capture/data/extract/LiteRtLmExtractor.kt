@@ -93,8 +93,11 @@ class LiteRtLmExtractor(context: Context) {
             // Native init errors reference the model file, not club content —
             // surfacing them is privacy-safe and the only way to debug format
             // mismatches (e.g. a runtime older than the model architecture).
+            // Full stack to logcat (2026-12-08: the 200-char UI truncation cut
+            // off the part of the loader message that says WHY the file failed).
+            android.util.Log.e("litertlm", "model init failed: ${modelFile.name}", t)
             throw DeepseekExtractor.ExtractionException(
-                "initialisation impossible : ${t.message?.take(200) ?: t.javaClass.simpleName}",
+                "initialisation impossible : ${t.message?.take(400) ?: t.javaClass.simpleName}",
             )
         }
         engine = e
