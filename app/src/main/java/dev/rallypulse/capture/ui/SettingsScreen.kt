@@ -132,13 +132,11 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.diag_title), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
 
-                // Version stamp (user 2026-12-09): centered small caps under the
-                // diagnostic button. "AVTT B <commit>" for the baked-model APK,
-                // "AVTT D <commit>" for the download variant. True TextCase.SmallCaps
-                // needs Compose UI 1.7 (BOM pinned at 2024.02 — AGP 8.2.2 ceiling),
-                // so the look is rendered uppercase at small size.
+                // Version stamp (user 2026-12-09): centered lowercase under the
+                // diagnostic button. "avtt b <commit>" for the baked-model APK,
+                // "avtt d <commit>" for the download variant.
                 Text(
-                    "AVTT ${BuildConfig.BUILD_VARIANT} ${BuildConfig.GIT_COMMIT}".uppercase(),
+                    "avtt ${BuildConfig.BUILD_VARIANT} ${BuildConfig.GIT_COMMIT}".lowercase(),
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.Monospace,
