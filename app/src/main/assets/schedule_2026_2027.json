@@ -1,0 +1,92 @@
+{
+  "season": "2026-2027",
+  "source": "Planning Ouverture de la Salle 2026-2027 (Rev 2026.09, mise à jour 09/2026)",
+  "slotMinutes": 30,
+  "days": [
+    {
+      "day": "LUNDI",
+      "openStartMin": 570,
+      "openEndMin": 1320,
+      "slots": [
+        { "start": 570, "end": 780, "kind": "ACTIVITY", "label": "Sport Santé Seniors" },
+        { "start": 780, "end": 990, "kind": "RESERVED_VILLE", "label": "Ville de Paris" },
+        { "start": 990, "end": 1050, "kind": "LIBRE", "responsibles": ["Eric"] },
+        { "start": 1050, "end": 1140, "kind": "ACTIVITY", "label": "Cours espoirs" },
+        { "start": 1140, "end": 1230, "kind": "ACTIVITY", "label": "Cours élite" },
+        { "start": 1230, "end": 1320, "kind": "LIBRE" }
+      ]
+    },
+    {
+      "day": "MARDI",
+      "openStartMin": 570,
+      "openEndMin": 1320,
+      "slots": [
+        { "start": 570, "end": 600, "kind": "ACTIVITY", "label": "Sport Santé Seniors" },
+        { "start": 600, "end": 690, "kind": "ACTIVITY", "label": "Cours Sport Santé Seniors" },
+        { "start": 690, "end": 900, "kind": "ACTIVITY", "label": "Sport Santé Seniors" },
+        { "start": 900, "end": 960, "kind": "RESERVED_VILLE", "label": "Ville de Paris" },
+        { "start": 960, "end": 1050, "kind": "LIBRE" },
+        { "start": 1050, "end": 1140, "kind": "ACTIVITY", "label": "Cours enfants" },
+        { "start": 1140, "end": 1230, "kind": "ACTIVITY", "label": "Cours adultes" },
+        { "start": 1230, "end": 1320, "kind": "LIBRE", "responsibles": ["Serge", "Vivien"] }
+      ]
+    },
+    {
+      "day": "MERCREDI",
+      "openStartMin": 570,
+      "openEndMin": 1320,
+      "slots": [
+        { "start": 570, "end": 840, "kind": "ACTIVITY", "label": "Sport Santé Seniors" },
+        { "start": 840, "end": 930, "kind": "ACTIVITY", "label": "Cours enfants" },
+        { "start": 930, "end": 1080, "kind": "ACTIVITY", "label": "Cours espoirs 2" },
+        { "start": 1080, "end": 1320, "kind": "LIBRE", "responsibles": ["Pascal", "Philippe", "Serge"] }
+      ]
+    },
+    {
+      "day": "JEUDI",
+      "openStartMin": 570,
+      "openEndMin": 1440,
+      "slots": [
+        { "start": 570, "end": 660, "kind": "ACTIVITY", "label": "Sport Santé Seniors" },
+        { "start": 660, "end": 780, "kind": "RESERVED_VILLE", "label": "Ville de Paris" },
+        { "start": 780, "end": 900, "kind": "ACTIVITY", "label": "Sport Santé Seniors" },
+        { "start": 900, "end": 1020, "kind": "LIBRE", "responsibles": ["Eric"] },
+        { "start": 1020, "end": 1440, "kind": "LIBRE", "responsibles": ["Serge", "Pascal"] }
+      ]
+    },
+    {
+      "day": "VENDREDI",
+      "openStartMin": 570,
+      "openEndMin": 1440,
+      "slots": [
+        { "start": 570, "end": 720, "kind": "ACTIVITY", "label": "Sport Santé Seniors" },
+        { "start": 720, "end": 840, "kind": "RESERVED_VILLE", "label": "Ville de Paris" },
+        { "start": 840, "end": 1050, "kind": "LIBRE", "responsibles": ["Eric", "Enzo"] },
+        { "start": 1050, "end": 1140, "kind": "ACTIVITY", "label": "Cours enfants" },
+        { "start": 1140, "end": 1230, "kind": "ACTIVITY", "label": "Cours adultes" },
+        { "start": 1230, "end": 1440, "kind": "LIBRE" }
+      ]
+    },
+    {
+      "day": "SAMEDI",
+      "openStartMin": 630,
+      "openEndMin": 1200,
+      "slots": [
+        { "start": 630, "end": 840, "kind": "LIBRE", "responsibles": ["Martine", "Dimitri"] },
+        { "start": 840, "end": 960, "kind": "ACTIVITY", "label": "Atelier Parkinson" },
+        { "start": 960, "end": 1020, "kind": "ACTIVITY", "label": "Atelier Handicap" },
+        { "start": 1020, "end": 1110, "kind": "LIBRE", "responsibles": ["Yannick"] },
+        { "start": 1110, "end": 1200, "kind": "LIBRE", "responsibles": ["Serge"] }
+      ]
+    },
+    {
+      "day": "DIMANCHE",
+      "openStartMin": 600,
+      "openEndMin": 1200,
+      "slots": [
+        { "start": 600, "end": 930, "kind": "LIBRE", "responsibles": ["Antoine"] },
+        { "start": 930, "end": 1200, "kind": "LIBRE", "responsibles": ["Yannick", "Philippe"] }
+      ]
+    }
+  ]
+}

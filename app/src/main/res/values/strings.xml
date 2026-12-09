@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RallyPulse</string>
+    <string name="listener_label">RallyPulse — capture des notifications du club</string>
+
+    <!-- Keep-alive foreground notification -->
+    <string name="keepalive_channel">Capture en cours</string>
+    <string name="keepalive_title">RallyPulse — capture active</string>
+    <string name="keepalive_text">L\'application reste éveillée pour observer les notifications des groupes du club. Ouvrez-l\'a pour voir le flux.</string>
+
+    <!-- Onboarding: welcome + honest capture disclosure (PRD 9.5 / 17.2) -->
+    <string name="onboarding_welcome_title">Bienvenue dans RallyPulse</string>
+    <string name="onboarding_welcome_body">RallyPulse observe les notifications de vos groupes WhatsApp pour reconstituer les présences et les fermetures.\n\nLa capture est à meilleure effort : les groupes mis en sourdine, le mode Ne pas déranger et les coupures système produisent des trous. RallyPulse ne promet JAMAIS une capture complète, et vous montre quand la capture est dégradée.</string>
+    <string name="onboarding_continue">Continuer</string>
+
+    <!-- Notification access (PRD 5.2) -->
+    <string name="onboarding_perm_title">Autoriser l’accès aux notifications</string>
+    <string name="onboarding_perm_body">Android doit autoriser RallyPulse à lire les notifications. Ouvrez les paramètres système, activez RallyPulse, puis revenez ici : l’état est vérifié en direct.\n\nRallyPulse ne lit que les notifications WhatsApp du club, les stocke sur votre téléphone et ne les envoie nulle part (l’application n’a pas d’accès réseau).</string>
+    <string name="onboarding_perm_button">Ouvrir les paramètres système</string>
+    <string name="onboarding_perm_verified">Accès vérifié</string>
+    <string name="onboarding_perm_missing">Accès non accordé pour l’instant</string>
+    <string name="onboarding_perm_recheck">Vérifier à nouveau</string>
+    <string name="onboarding_back">Retour</string>
+    <string name="onboarding_finish">Terminer</string>
+
+    <!-- Group identification from observed titles (PRD 5.3) -->
+    <string name="onboarding_groups_title">Identifier vos groupes</string>
+    <string name="onboarding_groups_body">Envoyez un message dans chacun de vos groupes du club (par exemple depuis votre second téléphone) : le titre de la notification apparaît ci-dessous. Touchez un titre pour l’associer à un rôle.</string>
+    <string name="onboarding_groups_empty">Aucune notification de groupe observée pour l’instant.</string>
+    <string name="onboarding_groups_role_attendance">Présences</string>
+    <string name="onboarding_groups_role_announcements">Annonces / fermeture</string>
+    <string name="onboarding_groups_add_manually">Saisir un nom de groupe manuellement</string>
+
+    <!-- EMUI / battery exemption guidance (Phase 0 field finding) -->
+    <string name="onboarding_emui_title">Empêcher le téléphone de couper la capture</string>
+    <string name="onboarding_emui_body">Sur Huawei/EMUI (et certains autres constructeurs), le système tue les applications en arrière-plan : la capture s’arrête sans prévenir.\n\nRéglez : Paramètres → Batterie → Lancement d’application → RallyPulse → Manuel, puis activez Auto-lancement, Lancement en arrière-plan et Fenêtre d’animation.\n\nNote : après un redémarrage, l’autorisation reste accordée mais l’écouteur n’est relancé qu’au démarrage de RallyPulse — un trou de capture est possible jusqu’à là.</string>
+
+    <!-- Activity feed -->
+    <string name="feed_title">Flux du club</string>
+    <string name="feed_empty">Aucun message capturé pour l’instant.</string>
+    <string name="feed_summary_note">Certaines lignes viennent du résumé de la notification (date à confiance réduite).</string>
+
+    <!-- Health banner states (PRD 9.5: degraded is shown, never hidden) -->
+    <string name="health_healthy">Capture active</string>
+    <string name="health_stalled">Capture inactive depuis plus d’une heure (groupe en sourdine ? DND ? téléphone en veille ?)</string>
+    <string name="health_silent">Aucune notification observée depuis plus de 24 h — vérifiez l’accès et la batterie</string>
+    <string name="health_unbound">Écouteur déconnecté — relancez RallyPulse (l’autorisation reste accordée)</string>
+    <string name="health_no_permission">Accès aux notifications requis</string>
+
+    <!-- Settings (group presets are redefinable) -->
+    <string name="settings_title">Paramètres</string>
+    <string name="settings_groups_intro">Groupes surveillés. Les noms sont modifiables — ils servent à reconnaître les notifications des groupes du club.</string>
+    <string name="settings_group_name">Nom du groupe</string>
+    <string name="settings_save_name">Enregistrer le nom</string>
+    <string name="settings_switch_role">Changer de rôle</string>
+    <string name="settings_add_group_hint">Nom exact du groupe dans WhatsApp</string>
+    <string name="settings_add_group_role_attendance">Ajouter (présences)</string>
+    <string name="settings_add_group_role_announcements">Ajouter (annonces)</string>
+    <string name="settings_timezone">Fuseau horaire : %1$s</string>
+    <string name="settings_slot">Créneau : %1$d minutes</string>
+
+    <!-- Planning de la salle (sliding pages; LIBRE slots are the slots of interest) -->
+    <string name="schedule_title">Planning</string>
+    <string name="schedule_back">Retour au flux</string>
+    <string name="schedule_empty">Planning non chargé.</string>
+    <string name="schedule_summary_libre">Libre : %1$s</string>
+    <string name="schedule_summary_encadre">Encadré : %1$s</string>
+    <string name="schedule_summary_indispo">Indisponible : %1$s</string>
+    <string name="schedule_today">Aujourd\'hui — salle ouverte de %1$s à %2$s</string>
+    <string name="schedule_responsables">Responsables : %1$s</string>
+    <string name="schedule_people">%1$d pers.</string>
+    <string name="schedule_unsupervised">Ouvert · pas de responsable listé</string>
+    <string name="schedule_indisponible">Indisponible</string>
+    <string name="schedule_now">EN COURS</string>
+    <string name="schedule_legend_libre">Créneau libre (avec responsable)</string>
+    <string name="schedule_legend_unsupervised">Ouvert sans responsable</string>
+    <string name="schedule_legend_indispo">Indisponible (Ville / activité)</string>
+
+    <!-- Diagnostics (Phase 0 reruns) -->
+    <string name="diag_title">Diagnostic de capture</string>
+    <string name="diag_toggle">Journal JSON-lines (diagnostic)</string>
+    <string name="diag_export">Exporter le journal</string>
+    <string name="diag_export_corpus">Exporter la base (corpus)</string>
+    <string name="diag_clear">Vider le journal</string>
+    <string name="diag_back">Retour au flux</string>
+    <string name="diag_note">Le journal de diagnostic est réservé aux reprises de faisabilité : la base locale Room est le stockage principal.</string>
+</resources>

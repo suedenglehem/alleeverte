@@ -1,0 +1,249 @@
+package dev.rallypulse.capture.ui
+
+import android.app.Application
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.rallypulse.capture.capture.CaptureHealthMonitor
+import dev.rallypulse.capture.data.db.MessageEntity
+import dev.rallypulse.capture.domain.schedule.ClubSchedule
+import dev.rallypulse.capture.domain.schedule.ScheduleLoader
+import dev.rallypulse.capture.data.db.ObservedTitle
+import dev.rallypulse.capture.data.db.SourceGroupEntity
+import dev.rallypulse.capture.data.prefs.OnboardingStore
+import dev.rallypulse.capture.data.repository.CaptureRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+data class AppUiState(
+    val onboarded: Boolean = false,
+    val groups: List<SourceGroupEntity> = emptyList(),
+    val messages: List<MessageEntity> = emptyList(),
+    val observedTitles: List<ObservedTitle> = emptyList(),
+    val permissionGranted: Boolean = false,
+    /** Hall planning fixture (Phase 1 UI, source: PDF planning 2026-2027). */
+    val schedule: ClubSchedule? = null,
+)
+
+class AppViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repo = CaptureRepository(application)
+    private val prefs = OnboardingStore(application)
+    private val healthMonitor = CaptureHealthMonitor.get(application)
+
+    val health = healthMonitor.health
+
+    private val _onboarded = MutableStateFlow(prefs.onboarded)
+
+    /** Hall planning fixture, loaded once from assets (read-only reference data). */
+    private val _schedule = MutableStateFlow<ClubSchedule?>(null)
+    val schedule: StateFlow<ClubSchedule?> = _schedule.asStateFlow()
+
+    private val _state = MutableStateFlow(AppUiState(onboarded = prefs.onboarded))
+    val state: StateFlow<AppUiState> = _state.asStateFlow()
+
+    init {
+        healthMonitor.refreshPermission()
+        // Seed club group presets once (no test traffic needed — real messages
+        // arrive on their own), then sweep retro-assignments.
+        viewModelScope.launch {
+            runCatching {
+                if (!prefs.presetsSeeded) {
+                    repo.seedPresets()
+                    prefs.presetsSeeded = true
+                }
+                repo.sweepRetroAssignments()
+            }
+        }
+        // EMUI field finding (Phase 0 + confirmed on P30 2026-12-07): after the
+        // process is killed, the system does NOT rebind the listener on app
+        // start — capture stays dark while the grant survives. Re-request the
+        // binding at startup; the banner shows the truth meanwhile.
+        viewModelScope.launch { if (permissionGranted(getApplication())) rebindListener() }
+        // Keep-alive: foreground process for unattended runs (EMUI kills
+        // background processes, which unbinds the listener → silent gaps).
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                getApplication<Application>().startForegroundService(
+                    Intent(getApplication(), dev.rallypulse.capture.capture.CaptureKeepAliveService::class.java),
+                )
+            }
+        }
+        // Keep the diagnostics log's privacy filter in sync with configured groups.
+        viewModelScope.launch {
+            repo.observeGroupsFlow().collect { groups ->
+                dev.rallypulse.capture.capture.CaptureStore.get(getApplication()).clubTitleKeys =
+                    groups.filter { it.enabled }.map { it.matchKey }.toSet()
+            }
+        }
+        viewModelScope.launch {
+            combine(
+                repo.observeGroupsFlow(),
+                repo.observeRecentMessages(),
+                repo.observeObservedTitles(),
+                healthMonitor.permissionGranted,
+                _schedule,
+            ) { groups, messages, titles, granted, schedule ->
+                AppUiState(
+                    onboarded = _onboarded.value,
+                    groups = groups,
+                    messages = messages,
+                    observedTitles = titles,
+                    permissionGranted = granted,
+                    schedule = schedule,
+                )
+            }.collect { _state.value = it }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { _schedule.value = ScheduleLoader.load(getApplication()) }
+        }
+    }
+
+    fun openNotificationAccessSettings() {
+        val context = getApplication<Application>()
+        val intent = Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(intent) }
+            .onFailure {
+                runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            }
+    }
+
+    fun refreshPermission() = healthMonitor.refreshPermission()
+
+    /** Ask the system to (re)bind the listener — public API 24+, recovery after kill/reboot. */
+    fun rebindListener() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                android.service.notification.NotificationListenerService.requestRebind(
+                    ComponentName(getApplication(), dev.rallypulse.capture.capture.CaptureListenerService::class.java),
+                )
+            }
+        }
+    }
+
+    fun addGroup(title: String, role: String) {
+        viewModelScope.launch {
+            repo.configureGroup(
+                displayName = title,
+                role = role,
+                packageName = "com.whatsapp",
+            )
+        }
+    }
+
+    /** Onboarding completes only from the final step (gated on permission + ≥1 group). */
+    fun finishOnboarding() {
+        prefs.onboarded = true
+        _onboarded.value = true
+        _state.value = _state.value.copy(onboarded = true)
+    }
+
+    fun setGroupEnabled(id: Long, enabled: Boolean) {
+        viewModelScope.launch { repo.setGroupEnabled(id, enabled) }
+    }
+
+    fun renameGroup(id: Long, displayName: String) {
+        viewModelScope.launch { repo.renameGroup(id, displayName) }
+    }
+
+    fun toggleGroupRole(id: Long, currentRole: String) {
+        val next = if (currentRole == "ATTENDANCE") "ANNOUNCEMENTS" else "ATTENDANCE"
+        viewModelScope.launch { repo.setGroupRole(id, next) }
+    }
+
+    var diagnosticsEnabled: Boolean
+        get() = prefs.diagnosticsEnabled
+        set(value) {
+            prefs.diagnosticsEnabled = value
+            dev.rallypulse.capture.capture.CaptureStore.get(getApplication()).diagnosticsEnabled = value
+        }
+
+    /** JSON-lines export via FileProvider — feasibility reruns only (Phase 0 tooling). */
+    fun exportDiagnosticsFile(): android.net.Uri? = runCatching {
+        val context = getApplication<Application>()
+        val store = dev.rallypulse.capture.capture.CaptureStore.get(context)
+        require(store.diagnosticsEnabled)
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
+            .format(java.util.Date())
+        val out = java.io.File(
+            java.io.File(context.cacheDir, "export").apply { mkdirs() },
+            "capture_report_$stamp.jsonl",
+        )
+        store.file().copyTo(out, overwrite = true)
+        androidx.core.content.FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            out,
+        )
+    }.getOrNull()
+
+    fun diagnosticsRecordCount(): Int =
+        dev.rallypulse.capture.capture.CaptureStore.get(getApplication()).count()
+
+    fun clearDiagnosticsLog() {
+        val context = getApplication<Application>()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching { dev.rallypulse.capture.capture.CaptureStore.get(context).reset() }
+        }
+    }
+
+    /**
+     * Corpus export (unrooted-safe, 2026-12-07): copies the Room DB (db + wal)
+     * into the export dir and returns a shareable URI — works on a release
+     * build too, where `run-as` no longer applies. Contains club message
+     * content: user (club admin) handles the file (PRD §11).
+     */
+    fun exportCorpus(): android.net.Uri? = runCatching {
+        val context = getApplication<Application>()
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
+            .format(java.util.Date())
+        val dir = java.io.File(context.cacheDir, "export").apply { mkdirs() }
+        val out = java.io.File(dir, "rallypulse_corpus_$stamp.db")
+        // Checkpoint the WAL into the main file so the export is one self-contained db.
+        val dbFile = context.getDatabasePath("rallypulse.db")
+        val checkpoint = android.database.sqlite.SQLiteDatabase.openDatabase(
+            dbFile.absolutePath, null,
+            android.database.sqlite.SQLiteDatabase.OPEN_READWRITE,
+        )
+        runCatching {
+            checkpoint.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { /* fold WAL */ }
+        }
+        checkpoint.close()
+        dbFile.copyTo(out, overwrite = true)
+        androidx.core.content.FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            out,
+        )
+    }.getOrNull()
+
+    val timezoneId: String get() = prefs.timezoneId
+    val slotMinutes: Int get() = prefs.slotMinutes
+
+    /** Feed timestamps in the club timezone (PRD §3.3), not the device default. */
+    fun formatStamp(epochMs: Long): String = java.text.SimpleDateFormat
+        .getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+        .apply { timeZone = java.util.TimeZone.getTimeZone(prefs.timezoneId) }
+        .format(java.util.Date(epochMs))
+
+    companion object {
+        fun permissionGranted(context: Context): Boolean =
+            CaptureHealthMonitor.permissionGranted(context)
+
+        fun listenerComponent(context: Context): String =
+            ComponentName(context, dev.rallypulse.capture.capture.CaptureListenerService::class.java)
+                .flattenToString()
+    }
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Export dir for the capture report only; no other app files are exposed. -->
+    <cache-path name="capture_export" path="export/" />
+</paths>
