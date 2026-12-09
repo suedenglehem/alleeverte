@@ -51,10 +51,17 @@ class ScheduleLoaderTest {
     }
 
     @Test fun `day summaries add up to opening hours`() {
+        // Semantics (2026-12-08): the three chips are DISJOINT — Libre = all
+        // créneaux libres, Encadré = encadrée activities, Indisponible = Ville
+        // reserves — so the three durations sum to the opening window.
         for (d in fixture().days) {
             val s = d.summary()
-            assertEquals("${d.day}: libre+indispo = opening window", d.openEndMin - d.openStartMin, s.libreMin + s.indispoMin)
-            assertTrue("${d.day}: encadré ≤ libre", s.encadreMin <= s.libreMin)
+            assertEquals(
+                "${d.day}: libre+encadré+indispo = opening window",
+                d.openEndMin - d.openStartMin,
+                s.libreMin + s.encadreMin + s.indispoMin,
+            )
+            assertTrue("${d.day}: non-negative chips", s.libreMin >= 0 && s.encadreMin >= 0 && s.indispoMin >= 0)
         }
     }
 

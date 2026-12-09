@@ -60,9 +60,10 @@ fun ExtractionScreen(vm: AppViewModel, onBack: () -> Unit) {
     val events by vm.extractedEvents.collectAsState()
     val review by vm.eventsNeedingReview.collectAsState()
     val pending by vm.unextractedCount.collectAsState()
+    val litertModels by vm.litertModels.collectAsState()
+    val litertLoaded by vm.litertLoadedModel.collectAsState()
 
     val savedLabel = stringResource(R.string.extract_save_config)
-    val litertSoonLabel = stringResource(R.string.extract_litert_soon)
     val engagedLabel = stringResource(R.string.extract_group_engaged)
     val playingLabel = stringResource(R.string.extract_group_playing)
     val otherLabel = stringResource(R.string.extract_group_other)
@@ -80,6 +81,15 @@ fun ExtractionScreen(vm: AppViewModel, onBack: () -> Unit) {
     LaunchedEffect(busy) { if (!busy) testing = false }
 
     var backend by remember { mutableStateOf(Backend.DEEPSEEK) }
+    // Keep the VM's active backend (drives runExtraction's provider) in sync.
+    LaunchedEffect(backend) {
+        vm.setExtractBackend(
+            if (backend == Backend.LITERT) AppViewModel.ExtractBackend.LITERT
+            else AppViewModel.ExtractBackend.DEEPSEEK,
+        )
+        if (backend == Backend.LITERT) vm.refreshLitertModels()
+        vm.refreshExtractionQueue()
+    }
 
     MaterialTheme(typography = compactTypography()) {
         Surface(Modifier.fillMaxSize()) {
@@ -130,13 +140,13 @@ fun ExtractionScreen(vm: AppViewModel, onBack: () -> Unit) {
                             onClick = { backend = Backend.DEEPSEEK },
                             contentPadding = smallButtonPadding(),
                             modifier = Modifier.weight(1f),
-                        ) { Text("DeepSeek (API)") }
+                        ) { Text(stringResource(R.string.extract_backend_api)) }
                     } else {
                         OutlinedButton(
                             onClick = { backend = Backend.DEEPSEEK },
                             contentPadding = smallButtonPadding(),
                             modifier = Modifier.weight(1f),
-                        ) { Text("DeepSeek (API)") }
+                        ) { Text(stringResource(R.string.extract_backend_api)) }
                     }
                 }
 
@@ -148,11 +158,91 @@ fun ExtractionScreen(vm: AppViewModel, onBack: () -> Unit) {
                     if (backend == Backend.LITERT) {
                         item {
                             Card(Modifier.fillMaxWidth()) {
-                                Text(
-                                    litertSoonLabel,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(10.dp),
-                                )
+                                Column(
+                                    Modifier.padding(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        stringResource(R.string.extract_litert_hint),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        stringResource(R.string.extract_litert_local_note),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (litertModels.isEmpty()) {
+                                        Text(
+                                            stringResource(R.string.extract_litert_no_model),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    } else {
+                                        litertModels.forEach { f ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                Text(
+                                                    f.name + " · " + (f.length() / 1048576) + " Mo",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    modifier = Modifier.weight(1f),
+                                                    maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                )
+                                                Button(
+                                                    onClick = { vm.loadLitertModel(f) },
+                                                    enabled = !busy,
+                                                    contentPadding = smallButtonPadding(),
+                                                ) { Text(stringResource(R.string.extract_litert_load)) }
+                                            }
+                                        }
+                                        litertLoaded?.let {
+                                            Text(
+                                                stringResource(R.string.extract_litert_loaded, it),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = { vm.refreshLitertModels() },
+                                        contentPadding = smallButtonPadding(),
+                                    ) { Text("Rescanner models/") }
+                                }
+                            }
+                        }
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Button(
+                                    onClick = { vm.runExtraction() },
+                                    enabled = !busy && litertLoaded != null,
+                                    contentPadding = smallButtonPadding(),
+                                ) {
+                                    Text(
+                                        if (busy) stringResource(R.string.extract_litert_running)
+                                        else stringResource(R.string.extract_run, pending),
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { vm.rerunExtraction() },
+                                    enabled = !busy && litertLoaded != null,
+                                    contentPadding = smallButtonPadding(),
+                                ) { Text(stringResource(R.string.extract_rerun)) }
+                                status?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -256,24 +346,6 @@ fun ExtractionScreen(vm: AppViewModel, onBack: () -> Unit) {
 
 private enum class Backend { LITERT, DEEPSEEK }
 
-/** Tighter button height for the small-screen layout. */
-@Composable
-private fun smallButtonPadding() =
-    androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-
-/** Whole-screen smaller type scale (P30 portrait barely fits the options). */
-@Composable
-private fun compactTypography(): Typography {
-    val base = MaterialTheme.typography
-    return base.copy(
-        titleMedium = base.titleMedium.copy(fontSize = 15.sp),
-        titleSmall = base.titleSmall.copy(fontSize = 13.sp),
-        bodyLarge = base.bodyLarge.copy(fontSize = 14.sp),
-        bodyMedium = base.bodyMedium.copy(fontSize = 12.sp),
-        bodySmall = base.bodySmall.copy(fontSize = 11.sp),
-        labelLarge = base.labelLarge.copy(fontSize = 12.sp),
-    )
-}
 
 @Composable
 private fun ConfigCard(
@@ -299,11 +371,6 @@ private fun ConfigCard(
             Modifier.padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                stringResource(R.string.extract_config_title),
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleSmall,
-            )
             // Show/hide lives inside the field — saves a whole row.
             OutlinedTextField(
                 value = apiKey.value,

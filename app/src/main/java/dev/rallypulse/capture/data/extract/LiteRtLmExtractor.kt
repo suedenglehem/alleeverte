@@ -1,0 +1,245 @@
+package dev.rallypulse.capture.data.extract
+
+import android.content.Context
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.ResponseFormat
+import com.google.ai.edge.litertlm.SamplerConfig
+import dev.rallypulse.capture.domain.extraction.ExtractionInput
+import dev.rallypulse.capture.domain.extraction.ExtractionParseException
+import dev.rallypulse.capture.domain.extraction.ExtractionPrompt
+import dev.rallypulse.capture.domain.extraction.ExtractionParser
+import dev.rallypulse.capture.domain.extraction.ValidatedEvent
+import dev.rallypulse.capture.util.CaptureLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * LiteRT-LM on-device extractor — the PRIMARY backend (docs/LLM_PHASE2_PLAN.md,
+ * user decision 2026-12-08). Runs a .litertlm model entirely on the phone:
+ * zero network, zero club content leaving the device (PRD §11).
+ *
+ * Model discovery: every `*.litertlm` under the app's external files dir
+ * `models/` — i.e. Android/data/dev.rallypulse.capture/files/models/ — which
+ * the user populates by manual copy (in-app HF download comes later; the
+ * INTERNET decision is already made for the API path anyway).
+ *
+ * Shared prompt + parser with [DeepseekExtractor] so the eval harness compares
+ * runtimes on identical output contracts.
+ *
+ * Artifact pin: 0.20.1 (bumped 2026-12-08 from 0.8.0: the 0.8 native runtime
+ * predates the Qwen3 architectures in our model bundles and dies on init with
+ * an opaque LiteRtLmJniException). 0.20 API notes:
+ *  - `Backend` is sealed classes now: `Backend.CPU()` (constructor, not enum).
+ *  - `ConversationConfig` takes `systemInstruction: Contents`, not a Message.
+ *  - `ResponseFormat.json(schema)` = grammar-constrained decoding: the model
+ *    CANNOT emit prose — the single biggest win for a 1.7B local model.
+ *    Requires `enableResponseFormat = true` on the conversation.
+ *  - The Flow `sendMessageAsync` emits INCREMENTAL chunks (verified against
+ *    upstream source), so we accumulate them ourselves.
+ * -Xskip-metadata-version-check (app/build.gradle.kts) stays: every published
+ *  version ships Kotlin-2.2 metadata, rejected by our 1.9.22 compiler.
+ */
+class LiteRtLmExtractor(context: Context) {
+
+    private val appContext = context.applicationContext
+
+    /** Where the user drops model bundles (external files dir — easy adb copy). */
+    val modelDir: File = File(appContext.getExternalFilesDir(null), "models").apply { mkdirs() }
+
+    val availableModels: List<File>
+        get() = modelDir.listFiles { f -> f.isFile && f.extension.equals("litertlm", ignoreCase = true) }
+            ?.sortedBy { it.name.lowercase() }
+            ?: emptyList()
+
+    @Volatile private var engine: Engine? = null
+    @Volatile private var loadedModel: File? = null
+
+    /** Engine init takes ~10 s on a phone — always off the main thread. */
+    suspend fun loadModel(modelFile: File) = withContext(Dispatchers.IO) {
+        if (!modelFile.isFile) throw DeepseekExtractor.ExtractionException("modèle introuvable : ${modelFile.name}")
+        // Free-RAM gate (user 2026-12-08: "are you checking free memory before
+        // loading?"): refuse a model that cannot fit — the native loader dies
+        // with an opaque LiteRtLmJniException on OOM, so fail early with a
+        // readable reason. Rule: availMem ≥ fileSize + ~800 Mo headroom.
+        val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val mem = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        val needMo = modelFile.length() / 1048576
+        val availMo = mem.availMem / 1048576
+        if (mem.lowMemory || availMo < needMo + 800) {
+            throw DeepseekExtractor.ExtractionException(
+                "mémoire insuffisante : ${availMo} Mo libres pour un modèle de ${needMo} Mo",
+            )
+        }
+        CaptureLog.d("litertlm: RAM check ok — ${availMo} Mo libres pour ${needMo} Mo")
+        unload()
+        val cfg = EngineConfig(
+            modelPath = modelFile.absolutePath,
+            backend = Backend.CPU(),        // Kirin 980: no Qualcomm NPU; GPU (OpenCL) measured later
+            cacheDir = appContext.cacheDir.absolutePath,
+        )
+        val e = Engine(cfg)
+        try {
+            e.initialize()
+        } catch (t: Throwable) {
+            runCatching { e.close() }
+            // Native init errors reference the model file, not club content —
+            // surfacing them is privacy-safe and the only way to debug format
+            // mismatches (e.g. a runtime older than the model architecture).
+            throw DeepseekExtractor.ExtractionException(
+                "initialisation impossible : ${t.message?.take(200) ?: t.javaClass.simpleName}",
+            )
+        }
+        engine = e
+        loadedModel = modelFile
+        CaptureLog.d("litertlm: model loaded ${modelFile.name} (${modelFile.length() / 1048576} MB)")
+    }
+
+    fun unload() {
+        runCatching { engine?.close() }
+        engine = null
+        loadedModel = null
+    }
+
+    val isLoaded: Boolean get() = engine?.isInitialized() == true
+
+    /** Display name for the stored-event provenance (model file basename). */
+    val model: String? get() = loadedModel?.nameWithoutExtension
+
+    /**
+     * Run extraction over a batch, chunked like the DeepSeek path (small local
+     * models truncate more easily; per-chunk failure keeps the others).
+     */
+    suspend fun extract(
+        timezoneId: String,
+        batch: List<ExtractionInput>,
+    ): DeepseekExtractor.Result = withContext(Dispatchers.IO) {
+        val e = engine ?: throw DeepseekExtractor.ExtractionException("modèle LiteRT-LM non chargé")
+        require(batch.isNotEmpty()) { "empty batch" }
+
+        var events = emptyList<ValidatedEvent>()
+        var failures = 0
+        for (chunk in batch.chunked(CHUNK_SIZE)) {
+            try {
+                events += extractChunk(e, timezoneId, chunk)
+            } catch (pe: ExtractionParseException) {
+                failures++
+                CaptureLog.d("litertlm: chunk of ${chunk.size} failed after retry, kept pending")
+            }
+        }
+        if (events.isEmpty() && failures > 0) {
+            throw ExtractionParseException("tous les lots ont échoué (réponses invalides)")
+        }
+        CaptureLog.d("litertlm: ok, ${events.size}/${batch.size} event(s), $failures chunk(s) failed")
+        DeepseekExtractor.Result(events, "chunks=$failures")
+    }
+
+    private suspend fun extractChunk(
+        engine: Engine,
+        timezoneId: String,
+        batch: List<ExtractionInput>,
+    ): List<ValidatedEvent> {
+        val ids = batch.map { it.id }
+        val prompt = ExtractionPrompt.batchUserPrompt(timezoneId, batch)
+        val raw = send(engine, prompt, responseFormat = EVENTS_FORMAT)
+        val payload = extractEventsArray(raw)
+        return try {
+            ExtractionParser.parse(payload, ids)
+        } catch (pe: ExtractionParseException) {
+            // Grammar decoding can be refused by a model whose template the
+            // runtime doesn't support; fall back to the same blunt reminder
+            // the API path uses. Never log the echo (PRD §11).
+            CaptureLog.d("litertlm: parse failed, retrying without grammar")
+            val raw2 = send(
+                engine,
+                prompt + "\nRÉPONDS UNIQUEMENT PAR LE TABLEAU JSON, RIEN D'AUTRE.",
+            )
+            ExtractionParser.parse(extractEventsArray(raw2), ids)
+        }
+    }
+
+    /**
+     * One streaming generation; accumulates the incremental Flow chunks.
+     * [responseFormat] = grammar-constrained JSON decoding when non-null.
+     */
+    private suspend fun send(
+        engine: Engine,
+        prompt: String,
+        responseFormat: ResponseFormat? = null,
+    ): String {
+        val convo = engine.createConversation(
+            ConversationConfig(
+                systemInstruction = Contents.of(ExtractionPrompt.EXTRACTION_SYSTEM),
+                samplerConfig = SamplerConfig(topK = 1, topP = 0.9, temperature = 0.1),
+                enableResponseFormat = true,
+            ),
+        )
+        return try {
+            val sb = StringBuilder()
+            convo.sendMessageAsync(Message.of(prompt), responseFormat = responseFormat).collect { msg ->
+                msg.contents.contents.filterIsInstance<Content.Text>().forEach { sb.append(it.text) }
+            }
+            sb.toString()
+        } finally {
+            runCatching { convo.close() }
+        }
+    }
+
+    /** Unwrap {"events": [...]}; pass through a bare [...]; otherwise hand the
+     *  whole string to the parser, which reports a clear parse failure. */
+    private fun extractEventsArray(modelContent: String): String {
+        val t = modelContent.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val el = runCatching { JSON.parseToJsonElement(t) }.getOrNull() ?: return t
+        return when {
+            el is kotlinx.serialization.json.JsonObject && el.containsKey("events") -> el["events"].toString()
+            el is kotlinx.serialization.json.JsonArray -> t
+            else -> t
+        }
+    }
+
+    private val JSON = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
+    companion object {
+        /** Small models overrun their context/output more easily than the API. */
+        private const val CHUNK_SIZE = 4
+        const val PROVIDER = "litertlm"
+
+        /** Grammar schema for ResponseFormat.json: the events envelope the
+         *  parser expects. Nullable fields mirror the prompt's `... ou null`. */
+        private val EVENTS_FORMAT: ResponseFormat = ResponseFormat.json(
+            """
+            {
+              "type": "object",
+              "properties": {
+                "events": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "message_id":    { "type": "integer" },
+                      "intent":        { "type": "string" },
+                      "person":        { "type": ["string", "null"] },
+                      "date_start":    { "type": ["string", "null"] },
+                      "time_start":    { "type": ["string", "null"] },
+                      "time_end":      { "type": ["string", "null"] },
+                      "confidence":    { "type": "number" },
+                      "requires_review": { "type": "boolean" },
+                      "reason":        { "type": "string" }
+                    },
+                    "required": ["message_id", "intent", "confidence", "requires_review", "reason"]
+                  }
+                }
+              },
+              "required": ["events"]
+            }
+            """.trimIndent(),
+        )
+    }
+}

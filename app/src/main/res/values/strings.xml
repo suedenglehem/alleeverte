@@ -72,23 +72,27 @@
     <string name="schedule_unsupervised">Ouvert · pas de responsable listé</string>
     <string name="schedule_indisponible">Indisponible</string>
     <string name="schedule_now">EN COURS</string>
-    <string name="schedule_legend_libre">Créneau libre (avec responsable)</string>
-    <string name="schedule_legend_unsupervised">Ouvert sans responsable</string>
-    <string name="schedule_legend_indispo">Indisponible (Ville / activité)</string>
 
     <!-- Extraction (Phase 2, DeepSeek API) -->
     <string name="extract_title">Configuration LLM</string>
     <string name="extract_test">Tester l\'API</string>
     <string name="extract_testing">Test en cours…</string>
-    <string name="extract_config_title">API DeepSeek</string>
     <string name="extract_api_key">Clé API</string>
     <string name="extract_show_key">Afficher</string>
     <string name="extract_hide_key">Masquer</string>
     <string name="extract_advanced">Avancé (URL, modèle)</string>
     <string name="extract_save_config">Enregistrer</string>
     <string name="extract_litert">LiteRT-LM</string>
+    <string name="extract_backend_api">API externe</string>
     <string name="extract_litert_hint">Exécuter le LLM sur l\'appareil</string>
     <string name="extract_litert_soon">LiteRT-LM : backend local pas encore installé sur cet appareil (modèle .litertlm à ajouter).</string>
+    <string name="extract_litert_no_model">Aucun modèle .litertlm trouvé. Copiez-en un dans Android/data/dev.rallypulse.capture/files/models/ (ex. Qwen2.5-1.5B-Instruct de litert-community).</string>
+    <string name="extract_litert_model">Modèle</string>
+    <string name="extract_litert_load">Charger le modèle</string>
+    <string name="extract_litert_loaded">Modèle chargé · %1$s</string>
+    <string name="extract_litert_local_note">Fonctionne 100 % sur l\'appareil — rien ne quitte le téléphone. Initialisation ~10 s.</string>
+    <string name="extract_litert_loading">Chargement du modèle…</string>
+    <string name="extract_litert_running">Extraction locale en cours…</string>
     <string name="extract_run">Extraire (%1$d en attente)</string>
     <string name="extract_rerun">Ré-extraire</string>
     <string name="extract_group_engaged">Engagés</string>

@@ -9,6 +9,7 @@ activityCompose = "1.8.2"
 coroutines = "1.7.3"
 serializationJson = "1.6.3"
 room = "2.6.1"
+litertlm = "0.19.1"
 junit = "4.13.2"
 androidxTestExt = "1.1.5"
 
@@ -28,11 +29,31 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+# On-device LLM runtime (PRIMARY backend, docs/LLM_PHASE2_PLAN.md). Pinned 0.19.1
+# (bumped 2026-12-08 from 0.8.0 for the Qwen3 chat templates; newest version
+# whose classes.jar is Java-17 bytecode — verified by probing class-file majors:
+# 0.10.0..0.19.1 = major 65 (dexable by AGP 8.2.2), 0.20.0+ = major 69 (Java 25,
+# D8 on this box rejects it). 0.19.1 also has ZERO AndroidX deps (gson,
+# kotlin-reflect, coroutines only); 0.20.x drags litert-api -> lifecycle 2.10 ->
+# compose 1.9 / core 1.15, which need AGP 8.6 + compileSdk 35 (box has 8.2.2 /
+# android-34). 0.19 API: sealed Backend.CPU(), Contents system instruction,
+# ResponseFormat.json grammar decoding. minSdk 24 (we're 26).
+# NOTE 2026-12-08: ALL published versions ship Kotlin-2.2 metadata, which the
+# Kotlin 1.9.22 compiler rejects; app/build.gradle.kts adds
+# -Xskip-metadata-version-check because the interop surface (Engine,
+# Conversation, EngineConfig, Backend, Message.of) is plain classes.
+# Proper fix: upgrade the whole project to Kotlin 2.x + AGP 8.6 + compileSdk 35.
+litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-test-ext = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExt" }
+# Instrumentation runner classes (LiteRtLmModelLoadTest runs headless on-device).
+androidx-test-runner = { group = "androidx.test", name = "runner", version = "1.5.2" }
+androidx-test-core = { group = "androidx.test", name = "core", version = "1.5.0" }
+androidx-test-rules = { group = "androidx.test", name = "rules", version = "1.5.0" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 kotlin-kapt = { id = "org.jetbrains.kotlin.kapt", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version = "1.9.22-1.0.17" }

@@ -4,7 +4,11 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.kotlin.kapt)
+    // Room via KSP, not kapt (2026-12-08): kapt reads Kotlin metadata with
+    // kotlinx-metadata-jvm (max 2.0) and rejects litertlm's 2.2 metadata —
+    // -Xskip-metadata-version-check does NOT cover kapt. KSP goes through the
+    // Kotlin compiler frontend, which honors the flag.
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -59,16 +63,20 @@ android {
 }
 
 // Room: export the versioned schema (PRD 10.2 — schema is versioned and exported).
-kapt {
-    arguments {
-        arg("room.schemaLocation", "$projectDir/schemas".toString())
-        arg("room.incremental", "true")
-    }
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas".toString())
+    arg("room.incremental", "true")
 }
 
 tasks.withType<KotlinCompile>().configureEach {
     kotlinOptions {
         jvmTarget = "17"
+        // litertlm-android ships Kotlin-2.2 metadata (all versions, 2026-12);
+        // our 1.9.22 compiler would reject it. The interop surface used by
+        // LiteRtLmExtractor is plain classes/enums — no 2.2-only constructs —
+        // so reading the newer metadata is safe here. Remove when the project
+        // moves to Kotlin 2.x.
+        freeCompilerArgs = freeCompilerArgs + "-Xskip-metadata-version-check"
     }
 }
 
@@ -86,10 +94,14 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
-    kapt(libs.room.compiler)
+    implementation(libs.litertlm.android)
+    ksp(libs.room.compiler)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.ext)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.rules)
 }

@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,74 +49,92 @@ fun SettingsScreen(
     val state by vm.state.collectAsState()
     var newGroup by remember { mutableStateOf("") }
 
-    Surface(Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.settings_groups_intro), style = MaterialTheme.typography.bodySmall)
-
-            state.groups.forEach { group ->
-                GroupCard(group, vm)
-            }
-
-            OutlinedTextField(
-                value = newGroup,
-                onValueChange = { newGroup = it },
-                label = { Text(stringResource(R.string.settings_add_group_hint)) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { vm.addGroup(newGroup.trim(), "ATTENDANCE").also { newGroup = "" } },
-                    enabled = newGroup.isNotBlank(),
-                ) { Text(stringResource(R.string.settings_add_group_role_attendance)) }
-                Button(
-                    onClick = { vm.addGroup(newGroup.trim(), "ANNOUNCEMENTS").also { newGroup = "" } },
-                    enabled = newGroup.isNotBlank(),
-                ) { Text(stringResource(R.string.settings_add_group_role_announcements)) }
-            }
-
-            Text(
-                stringResource(R.string.settings_timezone, vm.timezoneId),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(
-                stringResource(R.string.settings_slot, vm.slotMinutes),
-                style = MaterialTheme.typography.bodySmall,
-            )
-
-            // Two rows of two: four buttons in one Row overflowed the P30 width
-            // and crushed "Diagnostic"/"Retour" into empty slivers (2026-12-08).
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+    // Compact P30 scale (user 2026-12-08: content didn't fit the screen width).
+    MaterialTheme(typography = compactTypography()) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(
-                    onClick = onOpenExtraction,
-                    modifier = Modifier.weight(1f),
-                ) { Text(stringResource(R.string.extract_title)) }
-                OutlinedButton(
-                    onClick = onOpenMembers,
-                    modifier = Modifier.weight(1f),
-                ) { Text("Membres") }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onOpenDiagnostics,
-                    modifier = Modifier.weight(1f),
-                ) { Text(stringResource(R.string.diag_title)) }
-                OutlinedButton(
-                    onClick = onBack,
-                    modifier = Modifier.weight(1f),
-                ) { Text(stringResource(R.string.onboarding_back)) }
+                Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.settings_groups_intro), style = MaterialTheme.typography.bodySmall)
+
+                state.groups.forEach { group ->
+                    GroupCard(group, vm)
+                }
+
+                OutlinedTextField(
+                    value = newGroup,
+                    onValueChange = { newGroup = it },
+                    label = { Text(stringResource(R.string.settings_add_group_hint), style = MaterialTheme.typography.bodySmall) },
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                // Weighted so the two buttons split the width instead of
+                // overflowing the P30 screen.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Button(
+                        onClick = { vm.addGroup(newGroup.trim(), "ATTENDANCE").also { newGroup = "" } },
+                        enabled = newGroup.isNotBlank(),
+                        contentPadding = smallButtonPadding(),
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.settings_add_group_role_attendance), style = MaterialTheme.typography.labelMedium) }
+                    Button(
+                        onClick = { vm.addGroup(newGroup.trim(), "ANNOUNCEMENTS").also { newGroup = "" } },
+                        enabled = newGroup.isNotBlank(),
+                        contentPadding = smallButtonPadding(),
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.settings_add_group_role_announcements), style = MaterialTheme.typography.labelMedium) }
+                }
+
+                Text(
+                    stringResource(R.string.settings_timezone, vm.timezoneId),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    stringResource(R.string.settings_slot, vm.slotMinutes),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+
+                // Two rows of two: four buttons in one Row overflowed the P30 width
+                // and crushed "Diagnostic"/"Retour" into empty slivers (2026-12-08).
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onOpenExtraction,
+                        contentPadding = smallButtonPadding(),
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.extract_title), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                    OutlinedButton(
+                        onClick = onOpenMembers,
+                        contentPadding = smallButtonPadding(),
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Membres", style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onOpenDiagnostics,
+                        contentPadding = smallButtonPadding(),
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.diag_title), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                    OutlinedButton(
+                        onClick = onBack,
+                        contentPadding = smallButtonPadding(),
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.onboarding_back), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                }
             }
         }
     }
@@ -125,17 +144,19 @@ fun SettingsScreen(
 private fun GroupCard(group: SourceGroupEntity, vm: AppViewModel) {
     var name by remember(group.id, group.displayName) { mutableStateOf(group.displayName) }
     Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text(stringResource(R.string.settings_group_name)) },
+                label = { Text(stringResource(R.string.settings_group_name), style = MaterialTheme.typography.bodySmall) },
+                textStyle = MaterialTheme.typography.bodyMedium,
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     if (group.role == "ATTENDANCE")
@@ -143,24 +164,31 @@ private fun GroupCard(group: SourceGroupEntity, vm: AppViewModel) {
                     else
                         stringResource(R.string.onboarding_groups_role_announcements),
                     style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     OutlinedButton(
                         onClick = {
                             vm.toggleGroupRole(group.id, group.role)
                         },
-                    ) { Text(stringResource(R.string.settings_switch_role)) }
+                        contentPadding = smallButtonPadding(),
+                    ) { Text(stringResource(R.string.settings_switch_role), style = MaterialTheme.typography.labelMedium) }
                     Switch(
                         checked = group.enabled,
                         onCheckedChange = { vm.setGroupEnabled(group.id, it) },
+                        modifier = Modifier.scale(0.8f),
                     )
                 }
             }
             if (name.trim() != group.displayName && name.isNotBlank()) {
                 OutlinedButton(
                     onClick = { vm.renameGroup(group.id, name.trim()) },
+                    contentPadding = smallButtonPadding(),
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.settings_save_name)) }
+                ) { Text(stringResource(R.string.settings_save_name), style = MaterialTheme.typography.labelMedium) }
             }
         }
     }

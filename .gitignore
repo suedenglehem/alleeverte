@@ -17,3 +17,6 @@ local.properties
 # Real captures contain message content of other people — local only (PRD §11)
 captures/
 tmpdb/
+
+# Model bundles (multi-GB) — local only, pushed to the phone manually
+llm/*.litertlm

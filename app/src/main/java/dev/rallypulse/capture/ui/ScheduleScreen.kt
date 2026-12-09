@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +41,8 @@ import dev.rallypulse.capture.domain.schedule.ClubSchedule
 import dev.rallypulse.capture.domain.schedule.ScheduleDay
 import dev.rallypulse.capture.domain.schedule.ScheduleSlot
 import dev.rallypulse.capture.domain.schedule.SlotAvailability
+import dev.rallypulse.capture.domain.schedule.SlotFamily
+import dev.rallypulse.capture.domain.schedule.SlotKind
 import dev.rallypulse.capture.domain.schedule.durationLabel
 import dev.rallypulse.capture.domain.schedule.minutesLabel
 import kotlinx.coroutines.launch
@@ -82,15 +85,9 @@ fun ScheduleScreen(vm: AppViewModel, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                schedule.source.takeIf { it.isNotBlank() }?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                // Source caption line removed (user 2026-12-08: the planning
+                // is obviously about the hall — the label is noise).
                 SchedulePages(schedule, vm.timezoneId)
-                ScheduleLegend()
             }
         }
     }
@@ -152,26 +149,6 @@ private fun DayPage(day: ScheduleDay, isToday: Boolean, zone: ZoneId) {
     val s = day.summary()
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            SummaryChip(
-                stringResource(R.string.schedule_summary_libre, durationLabel(s.libreMin)),
-                MaterialTheme.colorScheme.primaryContainer,
-                MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-            SummaryChip(
-                stringResource(R.string.schedule_summary_encadre, durationLabel(s.encadreMin)),
-                MaterialTheme.colorScheme.secondaryContainer,
-                MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-            SummaryChip(
-                stringResource(R.string.schedule_summary_indispo, durationLabel(s.indispoMin)),
-                MaterialTheme.colorScheme.errorContainer,
-                MaterialTheme.colorScheme.onErrorContainer,
-            )
-        }
         if (isToday) {
             Text(
                 stringResource(R.string.schedule_today, minutesLabel(day.openStartMin), minutesLabel(day.openEndMin)),
@@ -183,6 +160,28 @@ private fun DayPage(day: ScheduleDay, isToday: Boolean, zone: ZoneId) {
         // scrollables inside the pager crash Compose (see file KDoc).
         day.slots.forEach { slot ->
             SlotCard(slot, nowMin = if (isToday) nowMin else null)
+        }
+        // Summary chips live at the BOTTOM of the day (user 2026-12-08),
+        // colors = green / blue / gray to match the card language.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            SummaryChip(
+                stringResource(R.string.schedule_summary_libre, durationLabel(s.libreMin)),
+                GreenCard,
+                Color.Black,
+            )
+            SummaryChip(
+                stringResource(R.string.schedule_summary_encadre, durationLabel(s.encadreMin)),
+                BlueCard,
+                Color.Black,
+            )
+            SummaryChip(
+                stringResource(R.string.schedule_summary_indispo, durationLabel(s.indispoMin)),
+                MaterialTheme.colorScheme.surfaceVariant,
+                Color.Black,
+            )
         }
     }
 }
@@ -200,74 +199,39 @@ private fun SummaryChip(text: String, container: Color, on: Color) {
 }
 
 /**
- * LIBRE slots = big cards (slots of interest) with people count.
- * Unavailable stretches = thin bars in the special (error) color:
- * réserve Ville / activité encadrée. Open-without-responsible = amber.
+ * Card semantics (user 2026-12-08, final form):
+ *  - créneaux libres (avec/sans responsable) + "Sport Santé Seniors" = GREENISH;
+ *  - "Cours …" activities = light BLUE; "Atelier …" = PINKISH;
+ *  - "Ville de Paris" = thin light-gray stripe.
+ *  - ALL text in the time bands = black. Names of responsables stay as text;
+ *    the rounded people-count badge is gone. Cards share one uniform height.
  */
+private val GreenCard = Color(0xFFC8E6C9)   // Material green 100
+private val BlueCard = Color(0xFFBBDEFB)    // Material blue 100
+private val PinkCard = Color(0xFFFFCDD2)    // Material red 100
+private val GrayStripe = Color(0xFFE0E0E0)  // Ville de Paris stripe (light gray)
+
+/** Card family decides the card color (shared with the chips — see domain SlotFamily). */
+private fun activityColor(family: SlotFamily): Color = when (family) {
+    SlotFamily.FREE, SlotFamily.SPORT_SANTE -> GreenCard
+    SlotFamily.COURS -> BlueCard
+    SlotFamily.ATELIER -> PinkCard
+    SlotFamily.VILLE -> GrayStripe
+}
+
+private const val SLOT_CARD_MIN_HEIGHT = 56    // dp as int for heightIn — the uniform card height
+
 @Composable
 private fun SlotCard(slot: ScheduleSlot, nowMin: Int?) {
     val range = "${minutesLabel(slot.start)} – ${minutesLabel(slot.end)}"
     val duration = durationLabel(slot.end - slot.start)
     val live = nowMin != null && nowMin >= slot.start && nowMin < slot.end
 
-    when (slot.availability) {
-        SlotAvailability.OPEN_SUPERVISED -> Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer),
-        ) {
-            Column(Modifier.padding(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "$range  ·  $duration",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    PeopleBadge(slot.peopleCount)
-                }
-                slot.responsibles?.let { r ->
-                    Text(
-                        stringResource(R.string.schedule_responsables, r.joinToString(", ")),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-                if (live) NowTag()
-            }
-        }
-
-        SlotAvailability.OPEN_UNSUPERVISED -> Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(MaterialTheme.colorScheme.tertiaryContainer),
-        ) {
-            Column(Modifier.padding(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        "$range  ·  $duration",
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    )
-                    Text(
-                        stringResource(R.string.schedule_unsupervised),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    )
-                }
-                if (live) NowTag()
-            }
-        }
-
-        SlotAvailability.UNAVAILABLE -> Surface(
+    when {
+        slot.kindParsed == SlotKind.RESERVED_VILLE -> Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(6.dp),
-            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+            color = GrayStripe,
         ) {
             Row(
                 modifier = Modifier
@@ -278,32 +242,102 @@ private fun SlotCard(slot: ScheduleSlot, nowMin: Int?) {
                 Text(
                     "$range  ·  ${slot.label ?: stringResource(R.string.schedule_indisponible)}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    color = Color.Black,
                 )
                 Text(
                     duration,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    color = Color.Black,
                 )
             }
         }
-    }
-}
 
-@Composable
-private fun PeopleBadge(count: Int) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primary) {
-        Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        slot.availability == SlotAvailability.OPEN_SUPERVISED -> Card(
+            modifier = Modifier.fillMaxWidth().heightIn(min = SLOT_CARD_MIN_HEIGHT.dp),
+            colors = CardDefaults.cardColors(GreenCard),
         ) {
-            Text("$count", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
-            Spacer(Modifier.width(4.dp))
-            Text(
-                stringResource(R.string.schedule_people, count),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimary,
-            )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    "$range · $duration",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    color = Color.Black,
+                )
+                slot.responsibles?.let { r ->
+                    Text(
+                        stringResource(R.string.schedule_responsables, r.joinToString(", ")),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Black,
+                    )
+                }
+                if (live) NowTag()
+            }
+        }
+
+        slot.availability == SlotAvailability.OPEN_UNSUPERVISED -> Card(
+            modifier = Modifier.fillMaxWidth().heightIn(min = SLOT_CARD_MIN_HEIGHT.dp),
+            colors = CardDefaults.cardColors(GreenCard),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    "$range · $duration",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    color = Color.Black,
+                )
+                Text(
+                    stringResource(R.string.schedule_unsupervised),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    color = Color.Black,
+                )
+                if (live) NowTag()
+            }
+        }
+
+        else -> Card(
+            // Encadrée activity: color by label family (Cours=blue, Atelier=pink,
+            // Sport Santé=green), same uniform card height.
+            modifier = Modifier.fillMaxWidth().heightIn(min = SLOT_CARD_MIN_HEIGHT.dp),
+            colors = CardDefaults.cardColors(activityColor(slot.family)),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    "$range · $duration",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    color = Color.Black,
+                )
+                Text(
+                    slot.label ?: stringResource(R.string.schedule_indisponible),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    color = Color.Black,
+                )
+                if (live) NowTag()
+            }
         }
     }
 }
@@ -313,36 +347,7 @@ private fun NowTag() {
     Text(
         stringResource(R.string.schedule_now),
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.primary,
+        color = Color.Black,
         fontWeight = FontWeight.Bold,
     )
-}
-
-@Composable
-private fun ScheduleLegend() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        LegendDot(MaterialTheme.colorScheme.primaryContainer, stringResource(R.string.schedule_legend_libre))
-        LegendDot(MaterialTheme.colorScheme.tertiaryContainer, stringResource(R.string.schedule_legend_unsupervised))
-        LegendDot(MaterialTheme.colorScheme.errorContainer, stringResource(R.string.schedule_legend_indispo))
-    }
-}
-
-@Composable
-private fun LegendDot(color: Color, label: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(
-            Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(color),
-        )
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
 }

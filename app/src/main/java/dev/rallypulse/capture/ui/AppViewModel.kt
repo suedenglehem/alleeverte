@@ -12,6 +12,7 @@ import dev.rallypulse.capture.data.db.EventWithSource
 import dev.rallypulse.capture.data.db.MessageEntity
 import dev.rallypulse.capture.data.extract.DeepseekExtractor
 import dev.rallypulse.capture.data.extract.ExtractionConfig
+import dev.rallypulse.capture.data.extract.LiteRtLmExtractor
 import dev.rallypulse.capture.domain.extraction.ExtractionInput
 import dev.rallypulse.capture.domain.extraction.ExtractionParseException
 import dev.rallypulse.capture.domain.schedule.ClubSchedule
@@ -46,6 +47,44 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val healthMonitor = CaptureHealthMonitor.get(application)
     private val extractor = DeepseekExtractor(application)
     val extractionConfig: ExtractionConfig = ExtractionConfig(application)
+    // On-device PRIMARY backend (docs/LLM_PHASE2_PLAN.md): zero network.
+    private val litertExtractor = LiteRtLmExtractor(application)
+
+    /** Which tab is active on the extraction screen (persisted per session). */
+    enum class ExtractBackend { DEEPSEEK, LITERT }
+    private val _extractBackend = MutableStateFlow(ExtractBackend.DEEPSEEK)
+    val extractBackend: StateFlow<ExtractBackend> = _extractBackend.asStateFlow()
+
+    fun setExtractBackend(b: ExtractBackend) { _extractBackend.value = b }
+
+    /** *.litertlm bundles in the app's external files/models/ dir (user copies them there). */
+    private val _litertModels = MutableStateFlow(litertExtractor.availableModels)
+    val litertModels: StateFlow<List<java.io.File>> = _litertModels.asStateFlow()
+    private val _litertLoadedModel = MutableStateFlow<String?>(null)
+    val litertLoadedModel: StateFlow<String?> = _litertLoadedModel.asStateFlow()
+
+    /** Re-scan the models dir (file copied/removed while the app was open). */
+    fun refreshLitertModels() {
+        _litertModels.value = litertExtractor.availableModels
+    }
+
+    fun loadLitertModel(file: java.io.File) {
+        if (_extractionBusy.value) return
+        viewModelScope.launch {
+            _extractionBusy.value = true
+            _extractionStatus.value = null
+            try {
+                litertExtractor.loadModel(file)
+                _litertLoadedModel.value = file.name
+                _extractionStatus.value = "Modèle chargé : ${file.name}"
+            } catch (e: Exception) {
+                _litertLoadedModel.value = null
+                _extractionStatus.value = e.message ?: "échec du chargement du modèle"
+            } finally {
+                _extractionBusy.value = false
+            }
+        }
+    }
 
     val health = healthMonitor.health
 
@@ -176,15 +215,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshExtractionQueue() {
         viewModelScope.launch {
             runCatching {
-                _unextractedCount.value = repo.messagesForExtraction(PROVIDER_DEEPSEEK, 500).size
+                _unextractedCount.value = repo.messagesForExtraction(activeProvider(), 500).size
             }
         }
     }
 
+    /** Per-backend provenance key so the two runtimes' coverage stays separate. */
+    private fun activeProvider(): String = when (_extractBackend.value) {
+        ExtractBackend.DEEPSEEK -> PROVIDER_DEEPSEEK
+        ExtractBackend.LITERT -> LiteRtLmExtractor.PROVIDER
+    }
+
     /**
-     * Run DeepSeek extraction over the newest `limit` club messages not yet
-     * extracted. This is the ONLY place the app touches the network, and it runs
-     * only from an explicit UI tap (privacy disclosure on the Extraction screen).
+     * Run extraction over the newest `limit` club messages not yet covered by
+     * the ACTIVE backend. The DeepSeek path is the ONLY place the app touches
+     * the network, and it runs only from an explicit UI tap (privacy disclosure
+     * on the Extraction screen); the LiteRT path never leaves the device.
      */
     fun runExtraction(limit: Int = 12) {
         if (_extractionBusy.value) return
@@ -192,9 +238,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _extractionBusy.value = true
             _extractionStatus.value = null
             try {
-                val pending = repo.messagesForExtraction(PROVIDER_DEEPSEEK, limit)
+                val provider = activeProvider()
+                val litert = _extractBackend.value == ExtractBackend.LITERT
+                val pending = repo.messagesForExtraction(provider, limit)
                 if (pending.isEmpty()) {
                     _extractionStatus.value = "Rien à extraire — tout est couvert."
+                    return@launch
+                }
+                if (litert && !litertExtractor.isLoaded) {
+                    _extractionStatus.value = "Chargez d'abord un modèle LiteRT-LM."
                     return@launch
                 }
                 val roles = repo.groupRolesFor(pending.map { it.id }).associate { it.messageId to it.groupRole }
@@ -212,8 +264,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         text = m.text,
                     )
                 }
-                val out = extractor.extract(prefs.timezoneId, inputs)
-                repo.storeExtraction(out.events, PROVIDER_DEEPSEEK, extractor.model)
+                val out = if (litert) litertExtractor.extract(prefs.timezoneId, inputs)
+                          else extractor.extract(prefs.timezoneId, inputs)
+                val modelId = if (litert) litertExtractor.model else extractor.model
+                repo.storeExtraction(out.events, provider, modelId)
                 val review = out.events.count { it.requiresReview }
                 _extractionStatus.value = "${out.events.size} événement(s) extrait(s)" +
                     if (review > 0) " · $review à vérifier" else ""
@@ -240,7 +294,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_extractionBusy.value) return
         viewModelScope.launch {
             repo.clearExtractionResults()
-            val total = repo.messagesForExtraction(PROVIDER_DEEPSEEK, 500).size
+            val total = repo.messagesForExtraction(activeProvider(), 500).size
             _unextractedCount.value = total
             runExtraction(total.coerceAtLeast(1))
         }
