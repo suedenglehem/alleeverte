@@ -1,35 +1,12 @@
 # Appli AVTT (Tennis de Table, Allée Verte)
 
-**Statut : quasi terminée** — le cœur du produit fonctionne sur un vrai
-téléphone : capture WhatsApp → analyse par IA → planning de présences, sans
-intervention. La spec produit complète est dans
-[`prd/RallyPulse_Android_WhatsApp_Club_Attendance_PRD.md`](prd/RallyPulse_Android_WhatsApp_Club_Attendance_PRD.md).
-
 AVTT transforme les notifications WhatsApp du club en un planning de
 présences automatique. L'application lit les messages des groupes du club sur
 le téléphone, comprend qui vient, qui s'excuse et qui cherche un partenaire,
 et met à jour le planning toute seule — localement, sans serveur.
 
-## L'application
-
-| Planning | Vos messages | Paramètres | À propos |
-|---|---|---|---|
-| ![Planning](screenshots/10-planning.png) | ![Messages](screenshots/20-messages.png) | ![Paramètres](screenshots/30-parametres.png) | ![À propos](screenshots/40-apropos.png) |
-
-## Avancement
-
-| Domaine | État |
-|---|---|
-| Capture des notifications WhatsApp (service de premier plan, dédup, filtrage) | ✅ en service |
-| Compréhension IA locale (LiteRT-LM Qwen3-1.7B sur l'appareil) | ✅ en service |
-| Analyse périodique (toutes les N min si nouveaux messages ; 5–60 min, défaut 15) | ✅ en service |
-| Backend API externe (au choix, réglable dans l'appli) | ✅ en service |
-| Planning (créneaux de la salle, engagés, Libre / Encadré / Indisponible) | ✅ en service |
-| Flux « Vos messages » (recherche, filtres, statistiques) | ✅ en service |
-| Installation du modèle : intégré à l'APK (« complet ») ou téléchargé avec accord (« léger ») | ✅ en service |
-| Navigation (menu ⚙ : Planning / Messages / Paramètres / À propos), onboarding, confidentialité | ✅ en service |
-| Validation terrain longue durée (plusieurs semaines, plusieurs téléphones) | 🔜 en cours |
-| Finitions : polish des écrans, distribution (Play Store / sideload), tests d'export | 🔜 reste à faire |
+La spec produit complète est dans
+[`prd/RallyPulse_Android_WhatsApp_Club_Attendance_PRD.md`](prd/RallyPulse_Android_WhatsApp_Club_Attendance_PRD.md).
 
 ## Ce que fait AVTT
 
@@ -40,8 +17,9 @@ et met à jour le planning toute seule — localement, sans serveur.
 - **Compréhension** — un modèle d'IA lit les messages et en tire des
   intentions : engagement à venir, venue incertaine, mise à jour, annulation,
   demande de partenaire de jeu, annonce du club. Deux moteurs au choix :
-  - **LiteRT-LM (par défaut)** — le modèle Qwen3-1.7B tourne **sur le
+  - **LiteRT-LM (par défaut)** — le modèle Ministral-3 tourne **sur le
     téléphone** : aucun message ne quitte l'appareil.
+    Le modèle utilisé : <https://huggingface.co/litert-community/Ministral-3-8B-Instruct-2512>
   - **API externe** — pour ceux qui préfèrent confier l'analyse à un service
     distant.
 - **Automatisme** — toutes les N minutes (réglable de 5 à 60, défaut 15, dans
@@ -55,12 +33,17 @@ et met à jour le planning toute seule — localement, sans serveur.
 - **Navigation** — un menu (engrenage, en haut à droite) sur toutes les pages :
   Planning, Messages, Paramètres, À propos.
 
+## L'application
+
+| Planning | Vos messages | Paramètres | À propos |
+|---|---|---|---|
+| ![Planning](screenshots/10-planning.png) | ![Messages](screenshots/20-messages.png) | ![Paramètres](screenshots/30-parametres.png) | ![À propos](screenshots/40-apropos.png) |
+
 ## Comment ça marche
 
-1. **L'installation apporte tout.** La version « AVTT complet » contient le
-   modèle Qwen3-1.7B intégré dans l'APK : à la première ouverture il
-   s'installe tout seul, sans réseau. La version légère demande l'accord de
-   l'utilisateur puis télécharge le modèle depuis huggingface.co.
+1. **Le modèle vient avec l'appli.** Au premier lancement, l'application
+   demande l'accord de l'utilisateur puis télécharge le modèle
+   (Ministral-3-3B-Reasoning, ~2,34 Go) depuis huggingface.co — une seule fois.
 2. **Accès aux notifications.** Au premier lancement, l'aperçu d'onboarding
    demande d'activer l'accès « Notifications » pour AVTT dans les réglages
    système, d'activer les prévisions de messages dans WhatsApp, et de ne pas
@@ -80,16 +63,6 @@ et met à jour le planning toute seule — localement, sans serveur.
    contiennent que le contenu des deux groupes du club.
    La clé API n'est jamais écrite dans le code ni dans les journaux.
 
-## Deux versions de l'application
-
-| Version | Fichier | Modèle |
-|---|---|---|
-| AVTT complet | `builds/AVTT-complet-debug.apk` (~1,8 Go) | Qwen3-1.7B intégré à l'APK, aucun téléchargement |
-| AVTT léger | `builds/AVTT-slim-debug.apk` (~61 Mo) | télécharge le modèle au premier lancement (avec accord) |
-
-Le tampon de version affiché dans « À propos » indique la variante :
-`avtt b <commit>` = complet, `avtt d <commit>` = léger.
-
 ## Construire
 
 JDK **21** obligatoire (les bibliothèques LiteRT-LM sont en bytecode 21),
@@ -98,9 +71,7 @@ Android SDK 34.
 ```powershell
 $env:JAVA_HOME = 'H:\tools\jdk\jdk-21.0.5+11'
 cd H:\vscode\alleverte
-.\gradlew.bat assembleDebug testDebugUnitTest   # version légère
-$env:AVTT_BAKED_MODEL = '1'                     # version complète (modèle intégré)
-.\gradlew.bat assembleDebug
+.\gradlew.bat assembleDebug testDebugUnitTest
 ```
 
 Installer sur le téléphone :

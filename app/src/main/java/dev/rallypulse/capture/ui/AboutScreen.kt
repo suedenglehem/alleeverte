@@ -1,5 +1,6 @@
 package dev.rallypulse.capture.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,12 +18,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.rallypulse.capture.BuildConfig
@@ -82,18 +87,40 @@ fun AboutScreen(nav: NavTo) {
                 }
                 Spacer(Modifier.height(4.dp))
                 // Version stamp at the VERY bottom of the page (user
-                // 2026-12-10), with the year appended.
-                Text(
-                    "avtt ${BuildConfig.BUILD_VARIANT} ${BuildConfig.GIT_COMMIT}, 2026".lowercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // 2026-12-10), with the year appended, plus the clickable
+                // "git url" label right next to it (user 2026-12-10: "it
+                // should be 'git url' label which is a clickable link").
+                val gitUrl = "https://github.com/suedenglehem/alleeverte"
+                val uriHandler = LocalUriHandler.current
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                )
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "avtt ${BuildConfig.BUILD_VARIANT} ${BuildConfig.GIT_COMMIT}, 2026".lowercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "git url",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.sp,
+                            textDecoration = TextDecoration.Underline,
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .clickable { uriHandler.openUri(gitUrl) },
+                    )
+                }
             }
         }
     }

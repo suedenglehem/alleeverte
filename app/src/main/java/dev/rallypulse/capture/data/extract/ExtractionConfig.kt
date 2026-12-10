@@ -63,14 +63,14 @@ class ExtractionConfig(context: Context) {
         const val BACKEND_LITERT = "litert"
         const val BACKEND_DEEPSEEK = "deepseek"
         const val DEFAULT_BACKEND = BACKEND_LITERT // on-device is the primary path
-        // Baked-in model source (user 2026-12-08): the app ships knowing where
-        // the Qwen3-1.7B .litertlm lives. The slim APK fetches it on first run
-        // with progress; the "AVTT complet" APK carries it baked in the assets.
-        // URL VERIFIED 2026-12-09 by HEAD request: Content-Length 1754890240
-        // (the 2026-12-08 guess ".../Qwen3-1.7B-litertlm/..." was 401/404 —
-        // that is the download failure the user saw on first run).
+        // Model source (user 2026-12-08, model switched 2026-12-09): the app
+        // ships knowing where the .litertlm lives. The slim APK fetches it on
+        // first run with progress; the "AVTT complet" APK carries it baked in
+        // the assets (as ordered chunks — see LiteRtLmExtractor.installBakedModel).
+        // URL VERIFIED 2026-12-10 by HEAD request: X-Linked-Size 2342895616 —
+        // byte-for-byte the file on the phone (Ministral-3-3B-Reasoning-2512).
         const val DEFAULT_MODEL_URL =
-            "https://huggingface.co/litert-community/Qwen3-1.7B/resolve/main/Qwen3_1.7B.litertlm"
+            "https://huggingface.co/litert-community/Ministral-3-3B-Reasoning-2512/resolve/main/model.litertlm"
         private const val KEY_BASE = "api_base"
         private const val KEY_KEY = "api_key"
         private const val KEY_MODEL = "api_model"
