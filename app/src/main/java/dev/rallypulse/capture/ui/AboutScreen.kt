@@ -63,18 +63,6 @@ fun AboutScreen(nav: NavTo) {
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                 )
-                Text(
-                    "avtt ${BuildConfig.BUILD_VARIANT} ${BuildConfig.GIT_COMMIT}".lowercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.sp,
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                )
-
                 SectionCard(stringResource(R.string.about_sec_what)) {
                     Line(stringResource(R.string.about_what_1))
                     Line(stringResource(R.string.about_what_2))
@@ -86,12 +74,26 @@ fun AboutScreen(nav: NavTo) {
                     Line(stringResource(R.string.about_how_2))
                     Line(stringResource(R.string.about_how_3))
                     Line(stringResource(R.string.about_how_4))
+                    Line(stringResource(R.string.about_how_5), bold = true)
                 }
                 SectionCard(stringResource(R.string.about_sec_privacy)) {
                     Line(stringResource(R.string.about_privacy_1))
                     Line(stringResource(R.string.about_privacy_2))
                 }
                 Spacer(Modifier.height(4.dp))
+                // Version stamp at the VERY bottom of the page (user
+                // 2026-12-10), with the year appended.
+                Text(
+                    "avtt ${BuildConfig.BUILD_VARIANT} ${BuildConfig.GIT_COMMIT}, 2026".lowercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 1.sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }
@@ -119,7 +121,7 @@ private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Un
 }
 
 @Composable
-private fun Line(text: String) {
+private fun Line(text: String, bold: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             "•",
@@ -127,7 +129,11 @@ private fun Line(text: String) {
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.width(10.dp),
         )
-        Text(text, style = MaterialTheme.typography.bodySmall)
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (bold) FontWeight.Bold else null,
+        )
     }
 }
 

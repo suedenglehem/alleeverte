@@ -236,7 +236,7 @@ fun ExtractionScreen(vm: AppViewModel, nav: NavTo, onBack: () -> Unit) {
                                         OutlinedButton(
                                             onClick = { vm.refreshLitertModels() },
                                             contentPadding = smallButtonPadding(),
-                                        ) { Text("Rescanner models/") }
+                                        ) { Text("Refresh") }
                                     }
                                 }
                             }

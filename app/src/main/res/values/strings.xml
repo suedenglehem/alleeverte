@@ -82,16 +82,15 @@
     <string name="schedule_empty">Planning non chargé.</string>
     <string name="schedule_summary_libre">Libre : %1$s</string>
     <string name="schedule_summary_encadre">Encadré : %1$s</string>
-    <string name="schedule_summary_indispo">Indisponible : %1$s</string>
-    <string name="schedule_today">Aujourd\'hui — salle ouverte de %1$s à %2$s</string>
-    <string name="schedule_responsables">Responsables : %1$s</string>
+    <string name="schedule_summary_indispo">indispo : %1$s</string>
+    <string name="schedule_responsables">responsables : %1$s</string>
     <string name="schedule_people">%1$d pers.</string>
     <string name="schedule_unsupervised">Ouvert · pas de responsable listé</string>
-    <string name="schedule_indisponible">Indisponible</string>
+    <string name="schedule_indisponible">indispo</string>
     <string name="schedule_now">EN COURS</string>
-    <string name="schedule_engaged">Engagés (%1$d) : %2$s</string>
-    <string name="schedule_playing">Cherche partenaire (%1$d) : %2$s</string>
-    <string name="schedule_closed">Indisponible (%1$d) : %2$s</string>
+    <string name="schedule_engaged">vont venir (%1$d) : %2$s</string>
+    <string name="schedule_playing">cherchent qq1 (%1$d) : %2$s</string>
+    <string name="schedule_closed">indispo (%1$d) : %2$s</string>
     <string name="band_source_title">Sources — %1$s · %2$s</string>
     <string name="band_source_footer">Fermer</string>
 
@@ -160,6 +159,7 @@
     <string name="about_how_2">Un service de premier plan garde l\'écoute vivante ; chaque notification est filtrée (WhatsApp seulement), dédupliquée, normalisée, puis stockée dans une base locale.</string>
     <string name="about_how_3">Toutes les N minutes (réglable de 5 à 60, défaut 15, dans Paramètres), AVTT compare le nombre de messages : s\'il a changé, le LLM analyse les nouveaux ; sinon rien ne tourne.</string>
     <string name="about_how_4">Les verdicts sont stockés dans la base et la page Planning se met à jour d\'elle-même.</string>
+    <string name="about_how_5">La mise en sourdine de WhatsApp désactive les notifications et alors met AVTT en sourdine aussi.</string>
     <string name="about_sec_privacy">Vos données</string>
     <string name="about_privacy_1">Les captures vivent dans l\'application, jamais sur un serveur. Avec LiteRT-LM, aucun message ne quitte votre téléphone.</string>
     <string name="about_privacy_2">Avec une API externe, les messages partent vers le service que vous avez choisi — un réglage que vous faites vous-même. La clé API ne quitte jamais l\'application.</string>

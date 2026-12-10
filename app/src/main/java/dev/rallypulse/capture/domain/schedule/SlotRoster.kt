@@ -131,7 +131,7 @@ object SlotRoster {
         // une indisponibilité, et je ne la vois pas dans planning").
         val closed = inSlot
             .filter { EventGroups.of(it.intent) == EventGroup.CLOSED }
-            .map { e -> if (e.person.isEmpty()) "Salle prise" else e.person }
+            .map { e -> if (e.person.isEmpty()) "salle prise" else e.person }
             .distinctBy { it.lowercase() }
             .sortedBy { it.lowercase() }
 

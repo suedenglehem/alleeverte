@@ -188,7 +188,15 @@ class LiteRtLmExtractor(context: Context) {
 
         var events = emptyList<ValidatedEvent>()
         var failures = 0
-        for (chunk in batch.chunked(CHUNK_SIZE)) {
+        // One question for many messages (user 2026-12-10: "80 mins is
+        // UNACCEPTABLE — max 3-5 mins… feed the model ONE single question
+        // instead of one per message"). Generation cost is dominated by
+        // OUTPUT tokens: per-message prompts re-prefill the system prompt
+        // every time and pay full chain-of-thought per message. One batched
+        // prompt answers all messages in a single CoT. Truncated tails are
+        // salvaged by the parser's positional fallback + per-message rescue.
+        val chunkSize = if (isReasoningModel) REASONING_CHUNK_SIZE else CHUNK_SIZE
+        for (chunk in batch.chunked(chunkSize)) {
             // A chunk is only truly answered when EVERY message id came back.
             // 2026-12-09 (Enzo): a 4-message chunk returned 1 object, the run
             // called it success, and Enzo's closure announcement was silently
@@ -342,10 +350,13 @@ class LiteRtLmExtractor(context: Context) {
 
     companion object {
         /** Small models overrun their context/output more easily than the API.
-         *  1 per prompt since Ministral-3 (2026-12-09): its chain of thought
-         *  shares the 4096-token KV window with the answer — batching messages
-         *  starves the JSON. The per-message rescue loop does the rest. */
-        private const val CHUNK_SIZE = 1
+         *  Non-reasoning (grammar path): 4 messages per prompt.
+         *  Reasoning (Ministral-3, user 2026-12-10): ONE question for 8
+         *  messages — the whole 17-message backlog is ~3 generations instead
+         *  of 17. 8 events × ~180 tokens + CoT ≈ 2400 = the output cap; a
+         *  truncated tail is rescued per message by the loop below. */
+        private const val CHUNK_SIZE = 4
+        private const val REASONING_CHUNK_SIZE = 8
         const val PROVIDER = "litertlm"
 
         /** Grammar schema for ResponseFormat.json: the events envelope the

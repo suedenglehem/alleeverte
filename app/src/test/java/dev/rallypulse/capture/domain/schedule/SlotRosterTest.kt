@@ -105,7 +105,7 @@ class SlotRosterTest {
         check(closure != null)
         val evening = ScheduleSlot(start = 18 * 60, end = 22 * 60, kind = "LIBRE", responsibles = listOf("Serge"))
         val roster = SlotRoster.compute("2026-12-10", listOf(closure), evening)
-        assertEquals(listOf("Salle prise"), roster.closed)
+        assertEquals(listOf("salle prise"), roster.closed)
         assertTrue(roster.engaged.isEmpty())
     }
 

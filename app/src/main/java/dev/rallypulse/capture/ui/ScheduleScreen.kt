@@ -205,13 +205,8 @@ private fun DayPage(
     val s = day.summary()
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (isToday) {
-            Text(
-                stringResource(R.string.schedule_today, minutesLabel(day.openStartMin), minutesLabel(day.openEndMin)),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
+        // "Aujourd'hui — salle ouverte de …" header removed (user 2026-12-10:
+        // "we don't need it" — the day + hour bands below already say it).
         // Plain Column, not LazyColumn: short fixed lists, and nested
         // scrollables inside the pager crash Compose (see file KDoc).
         day.slots.forEach { slot ->
@@ -277,7 +272,8 @@ private val GreenCard = Color(0xFFC8E6C9)   // Material green 100
 private val BlueCard = Color(0xFFBBDEFB)    // Material blue 100
 private val PinkCard = Color(0xFFFFCDD2)    // Material red 100
 private val GrayStripe = Color(0xFFE0E0E0)  // Ville de Paris stripe (light gray)
-private val RosterViolet = Color(0xFF4A148C) // dark violet 900 — all roster lines (user 2026-12-09)
+private val RosterViolet = Color(0xFF4A148C) // dark violet 900 — roster lines about PEOPLE (user 2026-12-09)
+private val ClosureRed = Color(0xFFE57373)   // Material red 300 — the "indispo + reason" closure line (user 2026-12-10: dark red → light red)
 private val OrangeCard = Color(0xFFFFCC80)  // Material orange 200 — band hit by an announced closure (user 2026-12-09: "switch color of days of closure to orange")
 
 /**
@@ -544,7 +540,7 @@ private fun RosterLines(roster: SlotRoster.Roster) {
             stringResource(R.string.schedule_closed, roster.closed.size, SlotRoster.names(roster.closed)),
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Bold,
-            color = RosterViolet,
+            color = ClosureRed,
             fontSize = 14.sp,
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
