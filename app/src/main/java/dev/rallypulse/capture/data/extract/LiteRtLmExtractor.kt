@@ -135,31 +135,47 @@ class LiteRtLmExtractor(context: Context) {
 
     /**
      * Install the model bundle baked into the APK's assets into [modelDir]
-     * (asset name from `models/baked.txt`, absent in the normal build).
+     * (asset paths from `models/baked.txt`, absent in the normal build).
      * Returns the installed file, or null when the APK ships no baked model.
-     * Skips a re-copy when the size already matches — the copy is ~1.7 Go.
-     * (User 2026-12-08: the "AVTT complet" APK carries Qwen3 baked in so a
+     * Skips a re-copy when the size already matches — the copy is GBs.
+     *
+     * Chunked baking (2026-12-10): AGP 8.2's asset packer reads each asset
+     * WHOLE into a Java byte[] — hard cap 2^31-1 bytes — so Ministral (2,34 Go)
+     * cannot ship as a single asset (Qwen3, 1,75 Go, fit). The packer chunks it
+     * into ordered parts, each named "<base>-NN.litertlm"; we concatenate them
+     * in baked.txt order on first launch. Single-line baked.txt = the old
+     * one-asset format (Qwen3 builds).
+     * (User 2026-12-08: the "AVTT complet" APK carries the model baked in so a
      * fresh install runs extraction with NO download at all.)
      */
-    val bakedAssetName: String?
+    val bakedAssetNames: List<String>
         get() = runCatching {
-            appContext.assets.open("models/baked.txt").bufferedReader().use { it.readText() }.trim()
-        }.getOrNull()?.takeIf { it.isNotEmpty() && it.endsWith(".litertlm") }
+            appContext.assets.open("models/baked.txt").bufferedReader().use { it.readText() }
+        }.getOrNull()
+            ?.lines()?.map { it.trim() }?.filter { it.isNotEmpty() && it.endsWith(".litertlm") }
+            .orEmpty()
 
     fun installBakedModel(): File? {
-        val assetName = bakedAssetName ?: return null
+        val names = bakedAssetNames
+        if (names.isEmpty()) return null
+        val assetPaths = names.map { n -> if (n.startsWith("models/")) n else "models/$n" }
+        val destName =
+            if (assetPaths.size == 1) assetPaths[0].substringAfterLast('/')
+            else assetPaths[0].substringAfterLast('/').replace(Regex("-\\d+\\.litertlm$"), "") + ".litertlm"
 
-        val dest = File(modelDir, assetName)
-        val expected = runCatching {
-            appContext.assets.openFd("models/$assetName").use { it.length }
-        }.getOrDefault(-1L)
+        val dest = File(modelDir, destName)
+        val expected = assetPaths.sumOf { n ->
+            runCatching { appContext.assets.openFd(n).use { it.length } }.getOrDefault(-1L)
+        }
         if (dest.isFile && expected >= 0 && dest.length() == expected) return dest
 
         dest.parentFile?.mkdirs()
         val tmp = File(modelDir, dest.name + ".part")
         try {
-            appContext.assets.open("models/$assetName").use { input ->
-                tmp.outputStream().use { out -> input.copyTo(out, 1 shl 18) }
+            tmp.outputStream().use { out ->
+                assetPaths.forEach { n ->
+                    appContext.assets.open(n).use { input -> input.copyTo(out, 1 shl 18) }
+                }
             }
             if (expected >= 0 && tmp.length() != expected) {
                 tmp.delete()

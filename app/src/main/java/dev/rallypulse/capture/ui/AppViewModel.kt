@@ -90,7 +90,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val modelDialogDone: StateFlow<Boolean> = _modelDialogDone.asStateFlow()
 
     /** "AVTT complet" build flag: the APK ships the model in its assets. */
-    val hasBakedModel: Boolean get() = litertExtractor.bakedAssetName != null
+    val hasBakedModel: Boolean get() = litertExtractor.bakedAssetNames.isNotEmpty()
 
     /** First launch, LiteRT default, no model on device, never asked → show consent (user 2026-12-08). */
     fun shouldAskModelSetup(): Boolean =
@@ -134,7 +134,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val loaded = _litertLoadedModel.value
         if (models.isNotEmpty() && loaded != null && models.any { it.name == loaded } && litertExtractor.isLoaded) return
         viewModelScope.launch {
-            if (models.isEmpty() && litertExtractor.bakedAssetName != null) {
+            if (models.isEmpty() && litertExtractor.bakedAssetNames.isNotEmpty()) {
                 try {
                     val baked = withContext(Dispatchers.IO) { litertExtractor.installBakedModel() }
                     models = litertExtractor.availableModels
