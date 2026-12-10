@@ -22,6 +22,8 @@ La spec produit complète est dans
     Le modèle utilisé : <https://huggingface.co/litert-community/Ministral-3-8B-Instruct-2512>
   - **API externe** — pour ceux qui préfèrent confier l'analyse à un service
     distant.
+  Le prompt exact envoyé au modèle est documenté dans
+  [`prompt.md`](prompt.md) (copie fidèle de `ExtractionPrompt.kt`).
 - **Automatisme** — toutes les N minutes (réglable de 5 à 60, défaut 15, dans
   Paramètres), AVTT vérifie si de nouveaux messages sont arrivés ; si oui, le
   LLM les analyse ; si non, rien ne tourne. La date de la dernière analyse est
@@ -100,6 +102,7 @@ app/src/main/java/dev/rallypulse/capture/
   data/extract                     LiteRT-LM (local) + API externe
   domain/                          planning, sémantique des créneaux, taxonomie
   ui/                              écrans Compose + AppViewModel
+prompt.md                          le prompt envoyé au LLM, en clair
 builds/                            APK livrables (jetés, versionnés par tampon)
 tools/                             scripts d'aide (icônes, renommage)
 prd/                               la spécification produit
