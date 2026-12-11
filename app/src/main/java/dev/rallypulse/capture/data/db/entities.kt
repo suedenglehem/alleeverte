@@ -118,11 +118,16 @@ data class ProcessingRunEntity(
  */
 @Entity(
     tableName = "extracted_events",
-    indices = [Index("messageId"), Index("requiresReview"), Index("intent")],
+    indices = [Index("messageId"), Index("requiresReview"), Index("intent"), Index("dateStart")],
 )
 data class ExtractedEventEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val messageId: Long,
+    /**
+     * Source message — NULL once the message is gone (retention/purge DETACH the
+     * verdict, they never delete it: user 2026-12-11, the Sunday message that
+     * announces next week's Tuesday must not die with its 7-day message).
+     */
+    val messageId: Long?,
     val intent: String,
     val intentRaw: String,
     val person: String?,
@@ -138,5 +143,13 @@ data class ExtractedEventEntity(
     val extractedAtMs: Long,
     /** "UNREVIEWED" | "ACCEPTED" | "REJECTED" — admin audit (PRD §7.5 corrections). */
     val humanStatus: String = "UNREVIEWED",
+    /**
+     * Source snapshot (v5): taken from the message the moment the verdict is
+     * detached — the review UI and the band-source popup keep showing the
+     * exact WhatsApp text after the message row itself is purged.
+     */
+    val sourceText: String? = null,
+    val sourceSender: String? = null,
+    val sourceTs: Long? = null,
 )
 

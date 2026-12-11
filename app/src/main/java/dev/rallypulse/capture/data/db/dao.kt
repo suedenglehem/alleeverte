@@ -215,6 +215,10 @@ interface MessageDao {
     @Query("DELETE FROM messages WHERE COALESCE(messageTimestampMs, createdAtMs) < :beforeMs")
     suspend fun deleteOlderThan(beforeMs: Long): Int
 
+    /** Ids of the rows [deleteOlderThan] will take — for the detach pass first. */
+    @Query("SELECT id FROM messages WHERE COALESCE(messageTimestampMs, createdAtMs) < :beforeMs")
+    suspend fun idsOlderThan(beforeMs: Long): List<Long>
+
     /** See CapturedNotificationDao.orphanDeletedGroups — same repair for messages. */
     @Query("""
         UPDATE messages
@@ -314,10 +318,12 @@ interface ExtractedEventDao {
     @Query("SELECT * FROM extracted_events ORDER BY extractedAtMs DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<ExtractedEventEntity>>
 
-    /** Events with their source message (review UI: PRD §7.5 — show the exact source message). */
+    /** Events with their source message (review UI: PRD §7.5 — show the exact source message).
+     *  After a detach (retention/purge), the source snapshot columns stand in. */
     @Query("""
-        SELECT e.*, m.text AS messageText, m.senderDisplayName AS messageSender,
-               m.messageTimestampMs AS messageTs
+        SELECT e.*, COALESCE(m.text, e.sourceText) AS messageText,
+               COALESCE(m.senderDisplayName, e.sourceSender) AS messageSender,
+               COALESCE(m.messageTimestampMs, e.sourceTs) AS messageTs
         FROM extracted_events e LEFT JOIN messages m ON m.id = e.messageId
         ORDER BY e.extractedAtMs DESC, e.id DESC
         LIMIT :limit
@@ -326,8 +332,9 @@ interface ExtractedEventDao {
 
     /** Oldest-of-the-needing-review first, low confidence on top. */
     @Query("""
-        SELECT e.*, m.text AS messageText, m.senderDisplayName AS messageSender,
-               m.messageTimestampMs AS messageTs
+        SELECT e.*, COALESCE(m.text, e.sourceText) AS messageText,
+               COALESCE(m.senderDisplayName, e.sourceSender) AS messageSender,
+               COALESCE(m.messageTimestampMs, e.sourceTs) AS messageTs
         FROM extracted_events e LEFT JOIN messages m ON m.id = e.messageId
         WHERE e.requiresReview = 1 AND e.humanStatus = 'UNREVIEWED'
         ORDER BY e.confidence ASC
@@ -347,6 +354,38 @@ interface ExtractedEventDao {
     /** Retention cascade: verdicts whose source message was purged. */
     @Query("DELETE FROM extracted_events WHERE messageId NOT IN (SELECT id FROM messages)")
     suspend fun deleteOrphans(): Int
+
+    /**
+     * Detach (user 2026-12-11): verdicts of messages about to be purged take a
+     * source snapshot with them and survive with messageId = NULL. The Planning
+     * keeps seeing them (dateStart is on the event); the review UI keeps the
+     * exact WhatsApp text. Runs BEFORE the message DELETE.
+     */
+    @Query("""
+        UPDATE extracted_events
+        SET sourceText = (SELECT text FROM messages WHERE messages.id = extracted_events.messageId),
+            sourceSender = (SELECT senderDisplayName FROM messages WHERE messages.id = extracted_events.messageId),
+            sourceTs = (SELECT messageTimestampMs FROM messages WHERE messages.id = extracted_events.messageId),
+            messageId = NULL
+        WHERE messageId IN (:ids) AND intent IN (:usefulIntents)
+    """)
+    suspend fun detachForMessages(ids: List<Long>, usefulIntents: List<String>): Int
+
+    /**
+     * Safety net (runs with [deleteOrphans]): verdicts whose message row is
+     * already gone take a snapshot and become detached — ONLY the ones that
+     * matter to Planning. Noise verdicts stay as-is so [deleteOrphans] sweeps them.
+     */
+    @Query("""
+        UPDATE extracted_events
+        SET sourceText = (SELECT text FROM messages WHERE messages.id = extracted_events.messageId),
+            sourceSender = (SELECT senderDisplayName FROM messages WHERE messages.id = extracted_events.messageId),
+            sourceTs = (SELECT messageTimestampMs FROM messages WHERE messages.id = extracted_events.messageId),
+            messageId = NULL
+        WHERE messageId IS NOT NULL AND intent IN (:usefulIntents)
+          AND messageId NOT IN (SELECT id FROM messages)
+    """)
+    suspend fun detachAllOrphans(usefulIntents: List<String>): Int
 
     @Query("DELETE FROM extracted_events")
     suspend fun clear()

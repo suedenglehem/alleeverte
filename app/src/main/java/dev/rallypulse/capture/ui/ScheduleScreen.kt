@@ -139,7 +139,12 @@ private fun SchedulePages(
 ) {
     val zone = ZoneId.of(timezoneId)
     val today = java.time.LocalDate.now(zone)
-    val startPage = schedule.todayIndex(zone)
+    val startPage =
+        // Sunday opens on MONDAY (user 2026-12-11: "when we open avtt on sunday,
+        // monday of the next week should be shown") — Sunday's page stays one
+        // swipe to the left, and upcomingDateIso maps LUNDI to tomorrow = next
+        // week's Monday, so the landing page carries next week's real dates.
+        if (today.dayOfWeek == java.time.DayOfWeek.SUNDAY) 0 else schedule.todayIndex(zone)
     val pagerState = rememberPagerState(initialPage = startPage) { schedule.days.size }
     val scope = rememberCoroutineScope()
 
@@ -147,13 +152,13 @@ private fun SchedulePages(
         DayPagerIndicator(
             days = schedule.days.map { it.day },
             current = pagerState.currentPage,
-            today = startPage,
+            today = schedule.todayIndex(zone),  // the real today, not the landing page
             onSelect = { page -> scope.launch { pagerState.animateScrollToPage(page) } },
         )
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
             DayPage(
                 schedule.days[page],
-                isToday = page == startPage,
+                isToday = page == schedule.todayIndex(zone),
                 zone = zone,
                 dateIso = SlotRoster.upcomingDateIso(today, page),
                 events = events,

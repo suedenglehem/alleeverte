@@ -302,15 +302,25 @@ class CaptureRepository(context: Context) {
             CaptureLog.d("sweep: $stripped notification(s) content-stripped, $purged non-club message(s) purged")
         }
         // Retention (user 2026-12-09, explicit: "max retention time of messages,
-        // it should be 1 week. so, older messages are purged, no question"):
-        // club messages older than 7 days are deleted, and with them their
-        // extracted events and the source notifications they came from.
+        // it should be 1 week. so, older messages are purged, no question").
+        // Detach rule (user 2026-12-11): a Sunday message announcing NEXT week's
+        // Tuesday must not die with its 7-day message — verdicts whose message
+        // ages out are DETACHED (messageId = NULL + source snapshot), never
+        // deleted. Planning keeps them (dateStart lives on the event).
         val cutoff = System.currentTimeMillis() - RETENTION_MS
+        val agedIds = db.messages().idsOlderThan(cutoff)
+        if (agedIds.isNotEmpty()) {
+            val detached = db.extractedEvents().detachForMessages(agedIds, USEFUL_INTENTS)
+            CaptureLog.d("retention: $detached verdict(s) detached from aged message(s)")
+        }
         val aged = db.messages().deleteOlderThan(cutoff)
         val agedN = db.notifications().deleteOlderThan(cutoff)
-        val agedE = db.extractedEvents().deleteOrphans()
+        // Safety net for verdicts whose message vanished without a detach pass,
+        // then sweep the noise verdicts that lost their message.
+        val net = db.extractedEvents().detachAllOrphans(USEFUL_INTENTS)
+        val noise = db.extractedEvents().deleteOrphans()
         if (aged > 0 || agedN > 0) {
-            CaptureLog.d("retention: $aged message(s), $agedN notification(s), $agedE event(s) purged (> 7 jours)")
+            CaptureLog.d("retention: $aged message(s), $agedN notification(s) purged (> 7 jours), $net verdict(s) detached, $noise noise verdict(s) swept")
         }
         return assigned
     }
@@ -472,5 +482,9 @@ class CaptureRepository(context: Context) {
 
         /** Message retention (user 2026-12-09): 7 days, older messages are purged. */
         const val RETENTION_MS = 7L * 24 * 60 * 60 * 1000
+
+        /** Intents a verdict must carry to earn its message's purge/detach (the
+         *  "a contribué au planning" rule, user 2026-12-11). */
+        val USEFUL_INTENTS = (EventGroups.ENGAGED + EventGroups.PLAYING + EventGroups.CLOSED).map { it.name }
     }
 }

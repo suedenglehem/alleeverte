@@ -71,13 +71,16 @@ fun countEventsPerMessage(events: List<EventWithSource>): Map<Long, MessageEvent
     val map = HashMap<Long, MessageEvents>()
     for (e in events) {
         if (e.event.humanStatus == SlotRoster.STATUS_REJECTED) continue // PRD §7.5
+        // Detached verdicts (message purged, verdict kept — user 2026-12-11) have
+        // no message to tally onto; Planning still sees them by date.
+        val mid = e.event.messageId ?: continue
         val intent = IntentType.entries.firstOrNull { it.name == e.event.intent }
         val group = if (intent != null) EventGroups.of(intent) else EventGroup.OTHER
         // Plain accumulation, no groupingBy: its inlined lambda crashes this
         // toolchain's Kotlin incremental compiler ("Couldn't load KotlinClass"
         // on the generated class, 2026-12-08 — hit twice).
-        val prev = map[e.event.messageId] ?: MessageEvents(0, 0, 0, 0)
-        map[e.event.messageId] = when (group) {
+        val prev = map[mid] ?: MessageEvents(0, 0, 0, 0)
+        map[mid] = when (group) {
             EventGroup.ENGAGED -> prev.copy(total = prev.total + 1, engaged = prev.engaged + 1)
             EventGroup.PLAYING -> prev.copy(total = prev.total + 1, playing = prev.playing + 1)
             EventGroup.CLOSED -> prev.copy(total = prev.total + 1, other = prev.other + 1)
