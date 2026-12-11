@@ -1,9 +1,11 @@
 package dev.rallypulse.capture.ui
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.StatFs
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -110,6 +112,41 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _modelDialogDone.value = true
     }
 
+    /**
+     * Disk guard (user 2026-12-11: "on install app should check if there's
+     * enough disk space for download of 4gb of model file ! if not, it should
+     * show an error message and NOT install itself"). Measures the partition
+     * the models dir lives on via StatFs; budget = [MODEL_DISK_BUDGET]
+     * (4 Go: the 2.34 Go bundle + headroom for a partial download).
+     */
+    fun hasRoomForModel(): Boolean {
+        val dir = litertExtractor.modelDir
+        return runCatching {
+            val stat = StatFs(dir.absolutePath)
+            stat.availableBlocksLong * stat.blockSizeLong >= MODEL_DISK_BUDGET
+        }.getOrDefault(false)
+    }
+
+    /**
+     * RAM guard (user 2026-12-11: "it should not install itself on phones with
+     * less than 6gb of ram"). The 3B reasoning model needs ~4.5 Go resident —
+     * below 6 Go total the phone kills it mid-run.
+     */
+    fun hasRamForModel(): Boolean {
+        val am = getApplication<Application>().getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        return mem.totalMem >= MODEL_RAM_MIN
+    }
+
+    /** Non-null = the model install is blocked, with the French message to
+     *  show (disk and/or RAM guard). Null = install allowed. */
+    fun modelBlockedMsg(): String? = when {
+        !hasRoomForModel() && !hasRamForModel() -> "Téléphone trop limité : il manque de la place libre (4 Go requis) et de la mémoire RAM (6 Go requis). Le modèle ne peut pas être installé."
+        !hasRoomForModel() -> "Pas assez de place libre : 4 Go nécessaires pour le modèle. Libérez de l'espace (photos, applications) puis réessayez."
+        !hasRamForModel() -> "Mémoire RAM insuffisante : 6 Go nécessaires pour exécuter le modèle. Ce téléphone ne peut pas l'installer."
+        else -> null
+    }
+
     /** Re-scan the models dir (file copied/removed while the app was open). */
     fun refreshLitertModels() {
         _litertModels.value = litertExtractor.availableModels
@@ -134,6 +171,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val loaded = _litertLoadedModel.value
         if (models.isNotEmpty() && loaded != null && models.any { it.name == loaded } && litertExtractor.isLoaded) return
         viewModelScope.launch {
+            // Install guards (user 2026-12-11): no room / no RAM → show the
+            // error, do NOT download, do NOT copy the baked model.
+            val blocked = modelBlockedMsg()
+            if (blocked != null) {
+                _extractionStatus.value = blocked
+                return@launch
+            }
             if (models.isEmpty() && litertExtractor.bakedAssetNames.isNotEmpty()) {
                 try {
                     val baked = withContext(Dispatchers.IO) { litertExtractor.installBakedModel() }
@@ -166,6 +210,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _extractionStatus.value = "Aucune URL de modèle configurée."
             return
         }
+        // Install guards (user 2026-12-11): explicit "Télécharger" obeys them
+        // too — show the error, no download.
+        modelBlockedMsg()?.let { _extractionStatus.value = it; return }
         viewModelScope.launch {
             _extractionBusy.value = true
             _litertDownload.value = "0 %"
@@ -725,6 +772,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         const val PROVIDER_DEEPSEEK = "deepseek"
+
+        // Model install guards (user 2026-12-11): refuse the model on phones
+        // with < 4 Go free disk (the 2.34 Go bundle + headroom for a partial
+        // download) or < 6 Go RAM (the 3B reasoning model needs ~4.5 Go
+        // resident — below that the phone kills it mid-run).
+        const val MODEL_DISK_BUDGET = 4L * 1024 * 1024 * 1024
+        const val MODEL_RAM_MIN = 6L * 1024 * 1024 * 1024
 
         fun permissionGranted(context: Context): Boolean =
             CaptureHealthMonitor.permissionGranted(context)

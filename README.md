@@ -62,8 +62,13 @@ Vidéo de démonstration (navigation réelle sur téléphone) :
 ## Comment ça marche
 
 1. **Le modèle vient avec l'appli.** Au premier lancement, l'application
-   demande l'accord de l'utilisateur puis télécharge le modèle
-   (Ministral-3-3B-Reasoning, ~2,34 Go) depuis huggingface.co — une seule fois.
+   vérifie d'abord que le téléphone peut l'héberger : **au moins 4 Go d'espace
+   libre** (le modèle fait ~2,34 Go) et **au moins 6 Go de RAM**. Si l'une des
+   deux manque, l'application affiche un message d'erreur et **n'installe pas
+   le modèle** (le téléchargement est refusé, rien n'est écrit). Si le
+   téléphone est assez capable, elle demande l'accord de l'utilisateur puis
+   télécharge le modèle (Ministral-3-3B-Reasoning, ~2,34 Go) depuis
+   huggingface.co — une seule fois.
 2. **Accès aux notifications.** Au premier lancement, l'aperçu d'onboarding
    demande d'activer l'accès « Notifications » pour AVTT dans les réglages
    système, d'activer les prévisions de messages dans WhatsApp, et de ne pas
@@ -86,7 +91,10 @@ Vidéo de démonstration (navigation réelle sur téléphone) :
 ## Construire
 
 JDK **21** obligatoire (les bibliothèques LiteRT-LM sont en bytecode 21),
-Android SDK 34.
+Android SDK 34. Version Android minimale : **Android 10** — la limite de
+6 Go de RAM imposée par l'analyse sur l'appareil l'exige (le `minSdk = 26`
+du build laisse installer l'appli sur plus ancien, mais le modèle y est
+refusé : capture et Messages restent utilisables, pas l'analyse).
 
 ```powershell
 $env:JAVA_HOME = 'H:\tools\jdk\jdk-21.0.5+11'
@@ -102,6 +110,10 @@ H:\Android\Sdk\platform-tools\adb.exe install -r app\build\outputs\apk\debug\app
 
 ## Limites assumées
 
+- **Le modèle exige un téléphone assez costaud** : 4 Go d'espace libre et 6 Go
+  de RAM minimum. En dessous, AVTT affiche une erreur et refuse d'installer le
+  modèle — l'application reste utilisable (capture et Messages), sans
+  l'analyse sur l'appareil.
 - Une notification n'est pas un message : groupements, résumés et mises à jour
   sont normaux. AVTT enregistre ce qui arrive et l'étiquette honnêtement
   (« complet », « partiel ») — jamais de « tout est capturé » vert.

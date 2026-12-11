@@ -46,6 +46,9 @@ fun ModelDeliveryDialog(vm: AppViewModel, onDismiss: () -> Unit) {
     val busy by vm.extractionBusy.collectAsState()
     val loaded by vm.litertLoadedModel.collectAsState()
     var started by remember { mutableStateOf(false) }
+    // Install guards (user 2026-12-11): < 4 Go free disk or < 6 Go RAM → the
+    // app shows the error and does NOT install/download the model.
+    val blocked = vm.modelBlockedMsg()
 
     // "next fire the app": once the model is loaded the dialog closes itself.
     LaunchedEffect(loaded) { if (loaded != null) onDismiss() }
@@ -58,17 +61,30 @@ fun ModelDeliveryDialog(vm: AppViewModel, onDismiss: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
-                Text(
-                    stringResource(if (baked) R.string.model_ask_body_baked else R.string.model_ask_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                if (blocked != null) {
+                    Text(
+                        blocked,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else {
+                    Text(
+                        stringResource(if (baked) R.string.model_ask_body_baked else R.string.model_ask_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 progress?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
                 }
                 status?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
-                if (!started) {
+                if (blocked != null) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.model_action_close)) }
+                } else if (!started) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
