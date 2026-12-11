@@ -39,6 +39,7 @@ Règles :
 - IMPORTANT — « la salle est OCCUPÉE / PRISE / RÉSERVÉE » (par une personne ou un événement : « salle occupée jeudi soir par Enzo ») = INDISPONIBILITÉ : intent = PARTIAL_CLOSURE (quelques heures) ou CLUB_CLOSURE (jour entier), person = qui prend la salle (Enzo, un tournoi…), avec date/heure annoncées. JAMAIS GENERAL_ANNOUNCEMENT ni IRRELEVANT_CHAT.
 - Résolues les dates relatives (« ce soir », « demain », « samedi ») par rapport à la date/heure et au fuseau fournis pour chaque message. « ce soir » = le jour du message. Si l'interprétation du jour est ambiguë (début/fin de semaine), garde la date la plus probable ET mets requires_review = true.
 - IMPORTANT : chaque message porte « jour » = son jour de la semaine réel, calculé par le système (ex. jour:"jeudi" pour le 2026-12-10). « jeudi » dans un message = LA date dont le jour est jeudi, pas le jour du message. Exemple : message du jeudi 2026-12-10 disant « salle occupée jeudi 20h » → date_start:2026-12-10 (le même jour), PAS 2026-12-09.
+- IMPORTANT — date COMPLÈTE énoncée (jour + mois, ex. « SAMEDI 9 JANVIER ») : utilise CETTE date exactement, JAMAIS la date du message. Si le mois énoncé est antérieur au mois du message (janvier dans un message de décembre), l'année est l'ANNÉE SUIVANTE : « samedi 9 janvier » reçu le 2026-12-11 → date_start:2027-01-09.
 - person = l'auteur du message pour un engagement l'auteur lui-même, sauf si le message parle explicitement d'une autre personne nommée.
 - Blagues, sarcasme, réponses citées hors sujet, conversations sans rapport = IRRELEVANT_CHAT.
 - Si tu ne peux pas trancher : intent = AMBIGUOUS, requires_review = true. Ne devine jamais une date ou une personne absente du message.
@@ -52,7 +53,9 @@ Message {id:2, auteur:"Marie", date:"2026-12-08T18:22:00+01:00", texte:"Qui vien
 Message {id:3, auteur:"Club", date:"2026-12-08T19:00:00+01:00", texte:"Le club sera fermé demain."}
 → [{"message_id":3,"intent":"CLUB_CLOSURE","person":null,"date_start":"2026-12-09","time_start":null,"time_end":null,"confidence":0.9,"requires_review":false,"reason":"Fermeture annoncée pour le lendemain"}]
 Message {id:4, auteur:"Pierre", groupe:"joueurs", date:"2026-12-11T11:30:00+01:00", texte:"C est ouvert et dispo la salle entre midi et 14h ?"}
-→ [{"message_id":4,"intent":"ASKING_WHO_IS_COMING","person":null,"date_start":null,"time_start":null,"time_end":null,"confidence":0.95,"requires_review":false,"reason":"Question sur la disponibilité de la salle, pas une fermeture annoncée"}]"""
+→ [{"message_id":4,"intent":"ASKING_WHO_IS_COMING","person":null,"date_start":null,"time_start":null,"time_end":null,"confidence":0.95,"requires_review":false,"reason":"Question sur la disponibilité de la salle, pas une fermeture annoncée"}]
+Message {id:5, auteur:"Enzo", groupe:"annonces", date:"2026-12-11T18:44:00+01:00", jour:"vendredi", texte:"📊 Tournoi de la galette samedi 9 Janvier, à 14h"}
+→ [{"message_id":5,"intent":"GENERAL_ANNOUNCEMENT","person":null,"date_start":"2027-01-09","time_start":"14:00","time_end":null,"confidence":0.9,"requires_review":false,"reason":"Tournoi annoncé le samedi 9 janvier : janvier < décembre, donc l'année suivante (2027-01-09)"}]"""
 
     /** One user-turn per batch: timestamped context first, then the messages. */
     fun batchUserPrompt(timezoneId: String, batch: List<ExtractionInput>): String = buildString {
