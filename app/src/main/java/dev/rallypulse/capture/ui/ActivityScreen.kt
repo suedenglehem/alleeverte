@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,6 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -23,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -97,37 +102,88 @@ fun ActivityScreen(
     val state by vm.state.collectAsState()
     val health by vm.health.collectAsState()
     val events by vm.extractedEvents.collectAsState()
+    val suspended by vm.captureSuspended.collectAsState()
     val perMessage = remember(events) { countEventsPerMessage(events) }
 
     var query by remember { mutableStateOf("") }
     var filters by remember { mutableStateOf(setOf(FeedFilter.ALL)) }
+    var confirmPurge by remember { mutableStateOf(false) }
+    // Every title-row action goes through a confirmation dialog (user 2026-12-11:
+    // "suspendre … very easy to touch accidentally that area").
+    var confirmToggle by remember { mutableStateOf(false) }
+    var purgeNote by remember { mutableStateOf<String?>(null) }
+    // Captured at composable time: the purge callback runs on a worker thread,
+    // where stringResource is not callable.
+    val purgeDoneFmt = stringResource(R.string.feed_purge_done)
+    val purgeEmptyMsg = stringResource(R.string.feed_purge_empty)
 
     MaterialTheme(typography = compactTypography()) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                NavHeader(stringResource(R.string.feed_title), nav, AppPage.FEED)
-                HealthBanner(health)
+                // Title row: title + "suspendre"/"purger" + gear (user 2026-12-11).
+                NavHeader(
+                    stringResource(R.string.feed_title),
+                    nav,
+                    AppPage.FEED,
+                    actions = {
+                        // FILLED buttons, not text (user 2026-12-11, twice:
+                        // "make them look like buttons" — outlined read as plain
+                        // text on EMUI's light dynamic palette). Compact padding
+                        // so both fit the title row beside the gear.
+                        Button(
+                            onClick = { confirmToggle = true },
+                            contentPadding = smallButtonPadding(),
+                        ) {
+                            Text(
+                                stringResource(if (suspended) R.string.feed_resume else R.string.feed_suspend),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = { confirmPurge = true },
+                            contentPadding = smallButtonPadding(),
+                        ) {
+                            Text(stringResource(R.string.feed_purge), style = MaterialTheme.typography.labelMedium)
+                        }
+                    },
+                )
+                HealthBanner(health, suspended)
+                purgeNote?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
 
-                // Stats chips (mock: "127 events  12 messages")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // Stats chips (mock: "127 events  12 messages") — centered (user 2026-12-11).
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                ) {
                     StatChip(stringResource(R.string.feed_stat_events, perMessage.values.sumOf { it.total }))
                     StatChip(stringResource(R.string.feed_stat_messages, state.messages.size))
                 }
 
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.feed_search), style = MaterialTheme.typography.bodySmall) },
-                    leadingIcon = { Icon(Icons.Filled.Search, null, modifier = Modifier.size(18.dp)) },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.fillMaxWidth(),
+                FeedList(
+                    modifier = Modifier.weight(1f),
+                    messages = state.messages.filter { m ->
+                        val q = query.trim().lowercase()
+                        (q.isEmpty() ||
+                            m.text.lowercase().contains(q) ||
+                            (m.senderDisplayName?.lowercase()?.contains(q) == true)) &&
+                            matches(filters, perMessage[m.id])
+                    },
+                    counts = perMessage,
+                    groups = state.groups,
+                    formatStamp = vm::formatStamp,
                 )
 
-                // Filter pills (mock: wrap to a second line — FlowRow, 2026-12-08)
+                // Filter pills + search at the BOTTOM (user 2026-12-11: "move the
+                // search field at the very bottom" — the list scrolls above them).
+                // spacedBy + CenterHorizontally = the pill BLOCK centered as a
+                // group, 6 dp between pills (user 2026-12-11: "centered as block
+                // of buttons, not as single button").
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     FeedFilter.entries.forEach { f ->
@@ -157,20 +213,70 @@ fun ActivityScreen(
                     }
                 }
 
-                FeedList(
-                    messages = state.messages.filter { m ->
-                        val q = query.trim().lowercase()
-                        (q.isEmpty() ||
-                            m.text.lowercase().contains(q) ||
-                            (m.senderDisplayName?.lowercase()?.contains(q) == true)) &&
-                            matches(filters, perMessage[m.id])
-                    },
-                    counts = perMessage,
-                    groups = state.groups,
-                    formatStamp = vm::formatStamp,
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.feed_search), style = MaterialTheme.typography.bodySmall) },
+                    leadingIcon = { Icon(Icons.Filled.Search, null, modifier = Modifier.size(18.dp)) },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
+    }
+
+    if (confirmPurge) {
+        AlertDialog(
+            onDismissRequest = { confirmPurge = false },
+            title = { Text(stringResource(R.string.feed_purge_confirm_title)) },
+            text = { Text(stringResource(R.string.feed_purge_confirm_text), style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmPurge = false
+                        vm.purgeNoiseMessages { n ->
+                            purgeNote = if (n > 0) String.format(purgeDoneFmt, n) else purgeEmptyMsg
+                        }
+                    },
+                ) { Text(stringResource(R.string.feed_purge)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmPurge = false }) {
+                    Text(stringResource(R.string.feed_purge_cancel))
+                }
+            },
+        )
+    }
+
+    if (confirmToggle) {
+        AlertDialog(
+            onDismissRequest = { confirmToggle = false },
+            title = {
+                Text(
+                    stringResource(if (suspended) R.string.feed_resume_confirm_title else R.string.feed_suspend_confirm_title),
+                )
+            },
+            text = {
+                Text(
+                    stringResource(if (suspended) R.string.feed_resume_confirm_text else R.string.feed_suspend_confirm_text),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmToggle = false
+                        vm.setCaptureSuspended(!suspended)
+                    },
+                ) { Text(stringResource(if (suspended) R.string.feed_resume else R.string.feed_suspend)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmToggle = false }) {
+                    Text(stringResource(R.string.feed_purge_cancel))
+                }
+            },
+        )
     }
 }
 
@@ -204,7 +310,24 @@ private fun StatChip(text: String) {
 }
 
 @Composable
-fun HealthBanner(health: CaptureHealth) {
+fun HealthBanner(health: CaptureHealth, suspended: Boolean = false) {
+    // "suspendre" state (user 2026-12-11): a paused capture is a CHOICE, not a
+    // fault — calm gray, never the pink alarm.
+    if (suspended) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            Column(Modifier.padding(10.dp)) {
+                Text(
+                    stringResource(R.string.health_suspended),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        return
+    }
     val (label, container, content) = when (health.state) {
         CaptureState.HEALTHY -> Triple(
             stringResource(R.string.health_healthy) +
@@ -238,7 +361,9 @@ fun HealthBanner(health: CaptureHealth) {
         colors = CardDefaults.cardColors(containerColor = container),
     ) {
         Column(Modifier.padding(10.dp)) {
-            Text(label, fontWeight = FontWeight.Bold, color = content)
+            // "smaller font, grayish background" (user 2026-12-11): every banner
+            // state — capture arrêtée included — is a quiet note, not an alarm.
+            Text(label, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = content)
             Text(
                 "${health.messageCount} message(s) capturé(s)  ·  capture à meilleure effort — une absence observée ne prouve rien",
                 style = MaterialTheme.typography.bodySmall,
@@ -250,6 +375,7 @@ fun HealthBanner(health: CaptureHealth) {
 
 @Composable
 private fun FeedList(
+    modifier: Modifier = Modifier,
     messages: List<MessageEntity>,
     counts: Map<Long, MessageEvents>,
     groups: List<SourceGroupEntity>,
@@ -264,7 +390,7 @@ private fun FeedList(
         return
     }
     val groupNames = groups.associate { it.id to it.displayName }
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(messages, key = { it.id }) { m ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(10.dp)) {

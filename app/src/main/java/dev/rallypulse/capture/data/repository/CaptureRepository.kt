@@ -9,6 +9,7 @@ import dev.rallypulse.capture.data.db.MessageEntity
 import dev.rallypulse.capture.data.db.RallyPulseDatabase
 import dev.rallypulse.capture.data.db.SourceGroupEntity
 import dev.rallypulse.capture.domain.dedupe.MessageDedupe
+import dev.rallypulse.capture.domain.extraction.EventGroups
 import dev.rallypulse.capture.domain.extraction.ValidatedEvent
 import dev.rallypulse.capture.domain.ingest.IngestLogic
 import dev.rallypulse.capture.domain.normalize.GroupTitleNormalizer
@@ -315,6 +316,25 @@ class CaptureRepository(context: Context) {
     }
 
     fun observeRecentMessages(limit: Int = 60) = db.messages().observeRecent(limit)
+
+    /**
+     * "purger" (user 2026-12-11): delete every club message that contributed
+     * nothing to Planning — no non-rejected engaged/playing/closure event was
+     * ever extracted from it. Their extracted events (only noise verdicts can
+     * exist for them) and source notifications go in the same cascade.
+     * Returns the number of messages deleted.
+     */
+    suspend fun purgeNoiseMessages(): Int {
+        val usefulIntents = (EventGroups.ENGAGED + EventGroups.PLAYING + EventGroups.CLOSED).map { it.name }
+        val ids = db.messages().idsWithoutUsefulEvents(usefulIntents)
+        if (ids.isEmpty()) return 0
+        val notifIds = db.messages().sourceNotificationIdsFor(ids)
+        val n = db.messages().deleteByIds(ids)
+        if (notifIds.isNotEmpty()) db.notifications().deleteByIds(notifIds)
+        val e = db.extractedEvents().deleteOrphans()
+        CaptureLog.d("purge: $n message(s), $e verdict(s), ${notifIds.size} notification(s) deleted (no useful events)")
+        return n
+    }
 
     /** One-shot message count for the periodic auto-extraction change check. */
     suspend fun messageCount(): Int = db.messages().countNow()

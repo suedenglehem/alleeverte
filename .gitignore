@@ -27,3 +27,4 @@ app/baked/
 # Built APK artifacts for distribution
 builds/
 tmp_ui.xml
+

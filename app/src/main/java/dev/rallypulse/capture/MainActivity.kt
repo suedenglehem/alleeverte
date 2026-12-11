@@ -6,7 +6,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -14,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.rallypulse.capture.ui.ActivityScreen
 import dev.rallypulse.capture.ui.AppPage
@@ -90,11 +94,16 @@ fun RootScreen(vm: AppViewModel = viewModel()) {
     // observable, so the VM mirrors "dialog done this session" in a StateFlow
     // (fix 2026-12-09: "Fermer" did nothing, dialog stayed open forever).
     val modelDialogDone by vm.modelDialogDone.collectAsState()
+    val captureSuspended by vm.captureSuspended.collectAsState()
     var page by remember { mutableStateOf(AppPage.PLANNING) }
     var showDiagnostics by remember { mutableStateOf(false) }
     var showExtraction by remember { mutableStateOf(false) }
     var showMembers by remember { mutableStateOf(false) }
-    // Planning is the home screen (user decision 2026-12-08): open at launch.
+    // "suspendre" (user 2026-12-11): while capture is suspended, LAUNCHING the
+    // app first shows the "capture des messages est arrêtée" warning — with a
+    // button to resume capture and one to ignore and go on to the Planning.
+    var pausedAck by remember { mutableStateOf(false) }
+    val showPausedWarning = captureSuspended && !pausedAck && state.onboarded
     // Menu navigation leaves any sub-page (Diagnostic/LLM/Membres) too.
     val nav: NavTo = { p ->
         showDiagnostics = false
@@ -103,41 +112,61 @@ fun RootScreen(vm: AppViewModel = viewModel()) {
         page = p
     }
 
-    when {
-        showDiagnostics -> DiagnosticsScreen(vm, nav, onBack = { showDiagnostics = false })
-        showExtraction -> ExtractionScreen(vm, nav, onBack = { showExtraction = false })
-        showMembers -> MembersScreen(vm, nav, onBack = { showMembers = false })
-        // Onboarding first (fix 2026-12-08): it sat after the Planning branch,
-        // so a fresh unonboarded install landed on empty Planning and the
-        // OnboardingScreen was unreachable.
-        !state.onboarded -> OnboardingScreen(vm)
-        // First launch with LiteRT default and no model on device → ask about
-        // the model (download / baked install), per the user's 2026-12-08 spec.
-        vm.shouldAskModelSetup() && !modelDialogDone -> Box(Modifier.fillMaxSize()) {
-            when (page) {
-                AppPage.SETTINGS -> SettingsScreen(
-                    vm,
-                    nav,
-                    onOpenDiagnostics = { showDiagnostics = true },
-                    onOpenExtraction = { showExtraction = true },
-                    onOpenMembers = { showMembers = true },
-                )
-                AppPage.PLANNING -> ScheduleScreen(vm, nav)
-                AppPage.ABOUT -> AboutScreen(nav)
-                else -> ActivityScreen(vm, nav)
+    Box(Modifier.fillMaxSize()) {
+        when {
+            showDiagnostics -> DiagnosticsScreen(vm, nav, onBack = { showDiagnostics = false })
+            showExtraction -> ExtractionScreen(vm, nav, onBack = { showExtraction = false })
+            showMembers -> MembersScreen(vm, nav, onBack = { showMembers = false })
+            // Onboarding first (fix 2026-12-08): it sat after the Planning branch,
+            // so a fresh unonboarded install landed on empty Planning and the
+            // OnboardingScreen was unreachable.
+            !state.onboarded -> OnboardingScreen(vm)
+            // First launch with LiteRT default and no model on device → ask about
+            // the model (download / baked install), per the user's 2026-12-08 spec.
+            vm.shouldAskModelSetup() && !modelDialogDone -> Box(Modifier.fillMaxSize()) {
+                when (page) {
+                    AppPage.SETTINGS -> SettingsScreen(
+                        vm,
+                        nav,
+                        onOpenDiagnostics = { showDiagnostics = true },
+                        onOpenExtraction = { showExtraction = true },
+                        onOpenMembers = { showMembers = true },
+                    )
+                    AppPage.PLANNING -> ScheduleScreen(vm, nav)
+                    AppPage.ABOUT -> AboutScreen(nav)
+                    else -> ActivityScreen(vm, nav)
+                }
+                ModelDeliveryDialog(vm, onDismiss = { vm.markModelAsked() })
             }
-            ModelDeliveryDialog(vm, onDismiss = { vm.markModelAsked() })
+            page == AppPage.SETTINGS -> SettingsScreen(
+                vm,
+                nav,
+                onOpenDiagnostics = { showDiagnostics = true },
+                onOpenExtraction = { showExtraction = true },
+                onOpenMembers = { showMembers = true },
+            )
+            page == AppPage.PLANNING -> ScheduleScreen(vm, nav)
+            page == AppPage.ABOUT -> AboutScreen(nav)
+            else -> ActivityScreen(vm, nav)
         }
-        page == AppPage.SETTINGS -> SettingsScreen(
-            vm,
-            nav,
-            onOpenDiagnostics = { showDiagnostics = true },
-            onOpenExtraction = { showExtraction = true },
-            onOpenMembers = { showMembers = true },
-        )
-        page == AppPage.PLANNING -> ScheduleScreen(vm, nav)
-        page == AppPage.ABOUT -> AboutScreen(nav)
-        else -> ActivityScreen(vm, nav)
+
+        if (showPausedWarning) {
+            AlertDialog(
+                onDismissRequest = { pausedAck = true },
+                title = { Text(stringResource(R.string.capture_paused_title)) },
+                text = { Text(stringResource(R.string.capture_paused_text), style = MaterialTheme.typography.bodyMedium) },
+                confirmButton = {
+                    TextButton(onClick = { vm.setCaptureSuspended(false); pausedAck = true }) {
+                        Text(stringResource(R.string.capture_paused_resume))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pausedAck = true }) {
+                        Text(stringResource(R.string.capture_paused_ignore))
+                    }
+                },
+            )
+        }
     }
 }
 

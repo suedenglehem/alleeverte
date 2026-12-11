@@ -123,6 +123,10 @@ interface CapturedNotificationDao {
     @Query("DELETE FROM captured_notifications WHERE receivedAtMs < :beforeMs")
     suspend fun deleteOlderThan(beforeMs: Long): Int
 
+    /** "purger" cascade: source notifications of purged noise messages. */
+    @Query("DELETE FROM captured_notifications WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>): Int
+
     @Query("DELETE FROM captured_notifications")
     suspend fun clear()
 }
@@ -269,6 +273,27 @@ interface MessageDao {
         WHERE m.id IN (:ids)
     """)
     suspend fun rolesFor(ids: List<Long>): List<MessageGroupRole>
+
+    /**
+     * "purger" (user 2026-12-11): ids of club messages that contributed NOTHING
+     * to Planning — no non-rejected event in the engaged/playing/closed intent
+     * sets (EventGroups: venues, partner searches, closures). Pure noise.
+     */
+    @Query("""
+        SELECT id FROM messages
+        WHERE id NOT IN (
+            SELECT DISTINCT messageId FROM extracted_events
+            WHERE humanStatus != 'REJECTED' AND intent IN (:usefulIntents)
+        )
+    """)
+    suspend fun idsWithoutUsefulEvents(usefulIntents: List<String>): List<Long>
+
+    /** Cascade ids for the purge: the source notifications of the given messages. */
+    @Query("SELECT sourceNotificationId FROM messages WHERE id IN (:ids) AND sourceNotificationId IS NOT NULL")
+    suspend fun sourceNotificationIdsFor(ids: List<Long>): List<Long>
+
+    @Query("DELETE FROM messages WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>): Int
 
     @Query("DELETE FROM messages")
     suspend fun clear()

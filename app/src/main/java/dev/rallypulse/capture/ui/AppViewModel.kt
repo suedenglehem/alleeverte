@@ -266,6 +266,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     val health = healthMonitor.health
 
+    /** "suspendre" (user 2026-12-11): the user paused capture from the Messages
+     *  title row. While set: the listener records nothing (CaptureListenerService
+     *  gate), the Messages banner shows a calm "en sourdine" (not the pink
+     *  "arrêtée" alarm), and launching the app first shows the warning dialog. */
+    private val _captureSuspended = MutableStateFlow(prefs.captureSuspended)
+    val captureSuspended: StateFlow<Boolean> = _captureSuspended.asStateFlow()
+
+    /** Pause/resume capture. Resuming re-requests the listener binding — EMUI
+     *  does not rebind on its own (finding 2026-12-07). */
+    fun setCaptureSuspended(suspended: Boolean) {
+        prefs.captureSuspended = suspended
+        _captureSuspended.value = suspended
+        if (!suspended && permissionGranted(getApplication())) rebindListener()
+    }
+
+    /** "purger" (user 2026-12-11): delete every message that never contributed to
+     *  Planning; [onDone] reports how many went (for the one-line feedback). */
+    fun purgeNoiseMessages(onDone: (Int) -> Unit = {}) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val n = runCatching { repo.purgeNoiseMessages() }.getOrDefault(0)
+            withContext(Dispatchers.Main) { onDone(n) }
+        }
+    }
+
     // ---- Phase 2 extraction state ----
     private val _extractionBusy = MutableStateFlow(false)
     val extractionBusy: StateFlow<Boolean> = _extractionBusy.asStateFlow()

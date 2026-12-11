@@ -1,6 +1,7 @@
 package dev.rallypulse.capture.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -87,13 +88,16 @@ private fun CheckIf(active: Boolean): (@Composable () -> Unit)? = if (active) {
     @Composable { Icon(Icons.Filled.CheckCircle, null, tint = NavCheck) }
 } else null
 
-/** Screen header: bold title on the left, gear nav menu on the right (mock 2026-12-08). */
+/** Screen header: bold title on the left, gear nav menu on the right (mock 2026-12-08).
+ *  [actions] (user 2026-12-11) sits on the title row, left of the gear — the
+ *  Messages page puts its "suspendre" / "purger" buttons there. */
 @Composable
 fun NavHeader(
     title: String,
     nav: NavTo,
     current: AppPage? = null,
     onBack: (() -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
 ) {
     Box(Modifier.fillMaxWidth()) {
         Text(
@@ -102,6 +106,12 @@ fun NavHeader(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.CenterStart),
         )
-        AppNavMenu(nav, current, onBack, modifier = Modifier.align(Alignment.CenterEnd))
+        Row(
+            modifier = Modifier.align(Alignment.CenterEnd),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (actions != null) actions()
+            AppNavMenu(nav, current, onBack)
+        }
     }
 }

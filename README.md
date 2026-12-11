@@ -30,14 +30,22 @@ La spec produit complète est dans
   visible dans Paramètres.
 - **Planning** — la page Planning affiche les créneaux de la salle avec, sur
   chaque carte, les engagés du jour et la répartition Libre / Encadré /
-  Indisponible. La page Messages montre les messages capturés, la recherche,
-  les filtres et les statistiques.
+  Indisponible. Un appui sur une bande de couleur ouvre le message WhatsApp
+  d'origine.
+- **Messages** — la page Messages montre les messages capturés, la recherche
+  (en bas), les filtres centrés et les compteurs. Deux boutons dans le titre :
+  **suspendre** (AVTT arrête d'écouter les notifications, avec confirmation ;
+  au lancement suivant l'appli rappelle que la capture est arrêtée) et
+  **purger** (supprime les messages qui n'ont rien apporté au planning).
 - **Navigation** — un menu (engrenage, en haut à droite) sur toutes les pages :
   Planning, Messages, Paramètres, À propos.
 
 ## L'application
 
-| Planning | Vos messages | Paramètres | À propos |
+Vidéo de démonstration (navigation réelle sur téléphone) :
+[`screenshots/video_demo.mp4`](screenshots/video_demo.mp4)
+
+| Planning | Messages | Paramètres | À propos |
 |---|---|---|---|
 | ![Planning](screenshots/10-planning.png) | ![Messages](screenshots/20-messages.png) | ![Paramètres](screenshots/30-parametres.png) | ![À propos](screenshots/40-apropos.png) |
 

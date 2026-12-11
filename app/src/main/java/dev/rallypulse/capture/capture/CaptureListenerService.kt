@@ -24,6 +24,9 @@ class CaptureListenerService : NotificationListenerService() {
 
     private val store: CaptureStore get() = CaptureStore.get(applicationContext)
     private val health: CaptureHealthMonitor get() = CaptureHealthMonitor.get(applicationContext)
+    private val prefs: dev.rallypulse.capture.data.prefs.OnboardingStore by lazy {
+        dev.rallypulse.capture.data.prefs.OnboardingStore(applicationContext)
+    }
     private val repository: dev.rallypulse.capture.data.repository.CaptureRepository by lazy {
         dev.rallypulse.capture.data.repository.CaptureRepository(applicationContext)
     }
@@ -64,6 +67,10 @@ class CaptureListenerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val receivedAt = System.currentTimeMillis()
         if (sbn == null) return
+
+        // "suspendre" (user 2026-12-11): while the user suspended capture, the
+        // listener stays bound (permission untouched) but records NOTHING.
+        if (prefs.captureSuspended) return
 
         val pkg = runCatching { sbn.packageName }.getOrNull()
         val target = isTarget(pkg)

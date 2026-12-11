@@ -36,7 +36,7 @@
     <string name="onboarding_emui_body">Sur Huawei/EMUI (et certains autres constructeurs), le système tue les applications en arrière-plan : la capture s’arrête sans prévenir.\n\nRéglez : Paramètres → Batterie → Lancement d’application → AVTT → Manuel, puis activez Auto-lancement, Lancement en arrière-plan et Fenêtre d’animation.\n\nNote : après un redémarrage, l’autorisation reste accordée mais la capture n’est relancée qu’au démarrage d’AVTT — un trou de capture est possible jusqu’à là.</string>
 
     <!-- Activity feed -->
-    <string name="feed_title">Vos messages</string>
+    <string name="feed_title">Messages</string>
     <string name="feed_empty">Aucun message capturé pour l’instant.</string>
     <string name="feed_summary_note">Certaines lignes viennent du résumé de la notification (date à confiance réduite).</string>
 
@@ -46,6 +46,27 @@
     <string name="health_silent">Aucune notification observée depuis plus de 24 h — vérifiez l’accès et la batterie</string>
     <string name="health_unbound">Capture des messages est arrêtée — relancez AVTT (l’autorisation reste accordée)</string>
     <string name="health_no_permission">Accès aux notifications requis</string>
+    <string name="health_suspended">Capture des messages est en sourdine</string>
+
+    <!-- Capture suspend + purge (user 2026-12-11: "suspendre" / "purger" on the Messages title row) -->
+    <string name="feed_suspend">suspendre</string>
+    <string name="feed_resume">reprendre</string>
+    <string name="feed_purge">purger</string>
+    <!-- Confirmation for suspendre/reprendre (user 2026-12-11: "very easy to touch
+         accidentally that area") — the switch never fires on a stray tap. -->
+    <string name="feed_suspend_confirm_title">Suspendre la capture ?</string>
+    <string name="feed_suspend_confirm_text">AVTT arrête de capturer les notifications WhatsApp. Reprenez quand vous voulez.</string>
+    <string name="feed_resume_confirm_title">Reprendre la capture ?</string>
+    <string name="feed_resume_confirm_text">AVTT capture de nouveau les notifications WhatsApp.</string>
+    <string name="feed_purge_confirm_title">Purger les messages ?</string>
+    <string name="feed_purge_confirm_text">Supprime les messages qui n’ont rien apporté au planning (ni venue, ni indispo, ni recherche de partenaire).</string>
+    <string name="feed_purge_cancel">Annuler</string>
+    <string name="feed_purge_done">%1$d message(s) purgé(s).</string>
+    <string name="feed_purge_empty">Rien à purger — tous les messages servent au planning.</string>
+    <string name="capture_paused_title">capture des messages est arrêtée</string>
+    <string name="capture_paused_text">AVTT ne capture plus les notifications WhatsApp. Reprenez la capture, ou ignorez et allez au planning.</string>
+    <string name="capture_paused_resume">Reprendre la capture</string>
+    <string name="capture_paused_ignore">Ignorer</string>
 
     <!-- Settings (group presets are redefinable) -->
     <string name="settings_title">Paramètres</string>
@@ -105,13 +126,12 @@
     <string name="extract_save_config">Enregistrer</string>
     <string name="extract_litert">LiteRT-LM</string>
     <string name="extract_backend_api">API externe</string>
-    <string name="extract_litert_hint">Exécuter le LLM sur l\'appareil</string>
     <string name="extract_litert_soon">LiteRT-LM : backend local pas encore installé sur cet appareil (modèle .litertlm à ajouter).</string>
     <string name="extract_litert_no_model">Aucun modèle .litertlm trouvé. Copiez-en un dans Android/data/dev.rallypulse.capture/files/models/ (ex. Qwen2.5-1.5B-Instruct de litert-community).</string>
     <string name="extract_litert_model">Modèle</string>
     <string name="extract_litert_load">Charger le modèle</string>
     <string name="extract_litert_loaded">Modèle chargé · %1$s</string>
-    <string name="extract_litert_local_note">Fonctionne 100 % sur l\'appareil — rien ne quitte le téléphone. Initialisation ~10 s.</string>
+    <string name="extract_litert_local_note">LLM est exécuté 0 % sur l\'appareil — rien ne quitte le téléphone. Initialisation ~10 s.</string>
     <string name="extract_litert_loading">Chargement du modèle…</string>
     <string name="extract_litert_running">Extraction locale en cours…</string>
     <string name="extract_litert_loading_auto">Chargement automatique du modèle…</string>

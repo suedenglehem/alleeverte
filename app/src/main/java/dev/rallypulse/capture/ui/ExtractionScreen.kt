@@ -168,11 +168,6 @@ fun ExtractionScreen(vm: AppViewModel, nav: NavTo, onBack: () -> Unit) {
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     Text(
-                                        stringResource(R.string.extract_litert_hint),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
                                         stringResource(R.string.extract_litert_local_note),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,

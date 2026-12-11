@@ -47,6 +47,13 @@ class OnboardingStore(context: Context) {
         get() = prefs.getLong(KEY_LLM_LAST_RUN, 0L)
         set(value) = prefs.edit().putLong(KEY_LLM_LAST_RUN, value).apply()
 
+    /** Capture suspended by the user (Messages → "suspendre", user 2026-12-11):
+     *  the listener ignores every posted notification while this is set; the
+     *  app re-shows the "capture arrêtée" warning at each launch. */
+    var captureSuspended: Boolean
+        get() = prefs.getBoolean(KEY_SUSPENDED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SUSPENDED, value).apply()
+
     private companion object {
         const val KEY_ONBOARDED = "onboarded"
         const val KEY_PRESETS = "presets_seeded"
@@ -55,6 +62,7 @@ class OnboardingStore(context: Context) {
         const val KEY_DIAG = "diagnostics_enabled"
         const val KEY_LLM_PERIOD = "llm_period_minutes"
         const val KEY_LLM_LAST_RUN = "llm_last_run_ms"
+        const val KEY_SUSPENDED = "capture_suspended"
         const val DEFAULT_LLM_PERIOD = 15
         const val MIN_LLM_PERIOD = 5
         const val MAX_LLM_PERIOD = 60
