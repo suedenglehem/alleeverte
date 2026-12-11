@@ -524,18 +524,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _lastLlmRunMs.value = prefs.lastLlmRunMs
     }
 
-    /** One periodic tick: fire extraction ONLY if the message count moved. */
+    /** One periodic tick: fire extraction when the message count moved — OR
+     *  when messages sit un-extracted (backlog). The backlog case (user
+     *  2026-12-11: "12 en attente", "Dernier run LLM : il y a 1102 min") —
+     *  a failed pass (the 4617-token overflow) left the verdicts pending
+     *  FOREVER: count stopped moving, so the count-diff rule never fired
+     *  again. Any pending backlog re-fires on the next tick. */
     private suspend fun autoExtractOnce() {
         val count = repo.messageCount()
         val prev = lastTickMessageCount
         lastTickMessageCount = count
-        if (prev < 0 || count == prev) return // first tick after launch: baseline, no run
+        val moved = prev >= 0 && count != prev
+        val backlog = runCatching { repo.messagesForExtraction(activeProvider(), 1).isNotEmpty() }
+            .getOrDefault(false)
+        if (!moved && !backlog) return // first tick after launch: baseline, no run
         if (_extractionBusy.value) return
         when (_extractBackend.value) {
             ExtractBackend.LITERT -> if (!litertExtractor.isLoaded) ensureLitertReady()
             ExtractBackend.DEEPSEEK -> if (!extractionConfig.isConfigured) return
         }
-        runExtraction(24) // runExtraction stamps recordLlmRun() on success
+        runExtraction(24) // stamps recordLlmRun() on success — AND on failure
     }
 
     init {
@@ -625,6 +633,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) {
                 _extractionStatus.value = "Échec : ${e.message?.take(120) ?: e.javaClass.simpleName}"
             } finally {
+                recordLlmRun() // every ATTEMPT — a failed run stamps "last LLM run" too
                 _extractionBusy.value = false
             }
         }

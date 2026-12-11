@@ -212,7 +212,13 @@ class LiteRtLmExtractor(context: Context) {
         // prompt answers all messages in a single CoT. Truncated tails are
         // salvaged by the parser's positional fallback + per-message rescue.
         val chunkSize = if (isReasoningModel) REASONING_CHUNK_SIZE else CHUNK_SIZE
-        for (chunk in batch.chunked(chunkSize)) {
+        // Token-budget chunking (user 2026-12-11, phone proof "Input token ids
+        // are too long: 4617 >= 4096"): a fixed 8-message chunk overflows the
+        // model's 4096-token input when one message is a long announcement (the
+        // galette-tournament post) — the whole run dies and the backlog STALLS.
+        // Chunks come from the real prompt sizes: ≤ chunkSize messages AND ≤
+        // ExtractionPrompt.CHUNK_CHAR_BUDGET prompt chars per chunk.
+        for (chunk in ExtractionPrompt.chunksFor(batch, chunkSize)) {
             // A chunk is only truly answered when EVERY message id came back.
             // 2026-12-09 (Enzo): a 4-message chunk returned 1 object, the run
             // called it success, and Enzo's closure announcement was silently
@@ -373,6 +379,7 @@ class LiteRtLmExtractor(context: Context) {
          *  truncated tail is rescued per message by the loop below. */
         private const val CHUNK_SIZE = 4
         private const val REASONING_CHUNK_SIZE = 8
+
         const val PROVIDER = "litertlm"
 
         /** Grammar schema for ResponseFormat.json: the events envelope the

@@ -56,6 +56,49 @@ Message {id:3, auteur:"Club", date:"2026-12-08T19:00:00+01:00", texte:"Le club s
         appendLine("Extrais un objet JSON par message. Messages :")
         appendLine(batch.joinToString(",\n") { it.asPromptJson() })
     }
+
+    /** Max prompt chars for the messages part of one chunk (the token-overflow
+     *  guard, 2026-12-11). Measured on the P30: the 8-message backlog chunk hit
+     *  4617 input tokens (system + 8 user JSONs) against the model's 4096 cap,
+     *  and the whole run died — the backlog STALLED ("Dernier run LLM : il y a
+     *  1102 min"). ~2.7 chars/token on this French JSON, system prompt ~900
+     *  tokens → 6000 chars ≈ 2200 user tokens ≈ 3100 total: the usual 8 short
+     *  messages (~1 200 chars) stay in ONE chunk (batched speed the user
+     *  ordered); a monster announcement can never overflow. */
+    const val CHUNK_CHAR_BUDGET = 6000
+
+    /** Hard cap on one message's text in the prompt (2026-12-11): a single
+     *  long post (the galette tournament, ~2 000 chars) must not eat the whole
+     *  chunk budget nor push a single-message rescue over 4096 tokens. The
+     *  extractable core (dates, engagement) of club posts sits early; the tail
+     *  is a "…" the model is told about. */
+    const val MAX_TEXT_CHARS = 1200
+
+    /**
+     * Chunk = ≤ maxSize messages AND ≤ [CHUNK_CHAR_BUDGET] prompt chars
+     * (the token-overflow guard). Pure (JVM-testable): prompt chars ≈ the
+     * [ExtractionInput.asPromptJson] length of each message. A short-message
+     * backlog stays in ONE chunk (batched speed the user ordered); a monster
+     * announcement splits onto its own chunk and can never push the input
+     * over the model's 4096-token cap.
+     */
+    fun chunksFor(batch: List<ExtractionInput>, maxSize: Int): List<List<ExtractionInput>> {
+        val out = mutableListOf<List<ExtractionInput>>()
+        var current = mutableListOf<ExtractionInput>()
+        var chars = 0
+        for (m in batch) {
+            val c = m.asPromptJson().length
+            if (current.isNotEmpty() && (current.size >= maxSize || chars + c > CHUNK_CHAR_BUDGET)) {
+                out += current
+                current = mutableListOf()
+                chars = 0
+            }
+            current += m
+            chars += c
+        }
+        if (current.isNotEmpty()) out += current
+        return out
+    }
 }
 
 /** One message to extract from. `id` is echoed back; `sentAtIso` anchors relative dates. */
@@ -79,6 +122,9 @@ data class ExtractionInput(
                 .dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.FRENCH)
                 .lowercase()
         }.getOrDefault("")
-        return "{id:$id,auteur:\"${esc(senderName)}\",groupe:\"$role\",date:\"$sentAtIso\",jour:\"$jour\",texte:\"${esc(text)}\"}"
+        val cappedText = if (text.length > ExtractionPrompt.MAX_TEXT_CHARS)
+            text.take(ExtractionPrompt.MAX_TEXT_CHARS) + "…(suite coupée)"
+        else text
+        return "{id:$id,auteur:\"${esc(senderName)}\",groupe:\"$role\",date:\"$sentAtIso\",jour:\"$jour\",texte:\"${esc(cappedText)}\"}"
     }
 }
