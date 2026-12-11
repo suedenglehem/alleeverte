@@ -151,7 +151,7 @@ fun ActivityScreen(
                         }
                     },
                 )
-                HealthBanner(health, suspended)
+                HealthBanner(health, suspended, onRebind = { vm.rebindListener() })
                 purgeNote?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -313,7 +313,7 @@ private fun StatChip(text: String) {
 }
 
 @Composable
-fun HealthBanner(health: CaptureHealth, suspended: Boolean = false) {
+fun HealthBanner(health: CaptureHealth, suspended: Boolean = false, onRebind: () -> Unit = {}) {
     // "suspendre" state (user 2026-12-11): a paused capture is a CHOICE, not a
     // fault — calm gray, never the pink alarm.
     if (suspended) {
@@ -372,6 +372,15 @@ fun HealthBanner(health: CaptureHealth, suspended: Boolean = false) {
                 style = MaterialTheme.typography.bodySmall,
                 color = content,
             )
+            // (user 2026-12-11: "relances AVTT… it's still there") — an unbound
+            // listener is NOT cured by restarting the app (EMUI never rebinds
+            // it), so the banner carries the real fix: requestRebind, now.
+            if (health.state == CaptureState.LISTENER_UNBOUND) {
+                TextButton(
+                    onClick = onRebind,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) { Text(stringResource(R.string.health_rebind), style = MaterialTheme.typography.labelMedium) }
+            }
         }
     }
 }

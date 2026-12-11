@@ -82,7 +82,12 @@ fun ScheduleScreen(vm: AppViewModel, nav: NavTo) {
         extracted.mapNotNull { e ->
             SlotRoster.event(
                 SlotEventView(
-                    person = e.event.person,
+                    // (user 2026-12-11: "Pascal à 80 % de confiance — pas sur le
+                    // Planning") — when the model states no person (Pascal wrote
+                    // "je viens ce soir"), the sender IS the person: an event
+                    // with confidence ≥ 0.7 counts as positive, never dropped.
+                    person = e.event.person?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: e.messageSender?.trim()?.takeIf { it.isNotEmpty() },
                     intentRaw = e.event.intent,
                     dateStart = e.event.dateStart,
                     timeStart = e.event.timeStart,

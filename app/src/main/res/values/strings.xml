@@ -44,7 +44,8 @@
     <string name="health_healthy">Capture active</string>
     <string name="health_stalled">Capture inactive depuis plus d’une heure (groupe en sourdine ? DND ? téléphone en veille ?)</string>
     <string name="health_silent">Aucune notification observée depuis plus de 24 h — vérifiez l’accès et la batterie</string>
-    <string name="health_unbound">Capture des messages est arrêtée — relancez AVTT (l’autorisation reste accordée)</string>
+    <string name="health_unbound">Capture des messages est arrêtée — l\'écoute système n\'est pas connectée. Redémarrer AVTT ne suffit pas (EMUI ne reconnecte pas seul) : « Relancer l\'écoute ».</string>
+    <string name="health_rebind">Relancer l\'écoute</string>
     <string name="health_no_permission">Accès aux notifications requis</string>
     <string name="health_suspended">Capture des messages est en sourdine</string>
 
@@ -78,6 +79,10 @@
     <string name="settings_add_group_role_attendance">Ajouter (présences)</string>
     <string name="settings_add_group_role_announcements">Ajouter (annonces)</string>
     <string name="settings_timezone">Fuseau horaire : %1$s</string>
+    <string name="settings_lan_api">API réseau local (debug)</string>
+    <string name="settings_lan_api_off">Sans authentification, réservé au réseau local — pour un mirror PC. Désactivez quand vous avez fini.</string>
+    <string name="settings_lan_api_url">En service : %1$s (/planning, /events, /messages, /schedule)</string>
+    <string name="settings_lan_api_nowifi">En service — wifi désactivé ? L\'adresse LAN est indisponible.</string>
     <string name="settings_llm_period">Analyse automatique toutes les %1$d min</string>
     <string name="settings_llm_period_range">5 à 60 min · uniquement si de nouveaux messages sont arrivés</string>
 
@@ -131,7 +136,7 @@
     <string name="extract_litert_model">Modèle</string>
     <string name="extract_litert_load">Charger le modèle</string>
     <string name="extract_litert_loaded">Modèle chargé · %1$s</string>
-    <string name="extract_litert_local_note">LLM est exécuté 0 % sur l\'appareil — rien ne quitte le téléphone. Initialisation ~10 s.</string>
+    <string name="extract_litert_local_note">LLM est exécuté 100 % sur l\'appareil — rien ne quitte le téléphone. Initialisation ~10 s.</string>
     <string name="extract_litert_loading">Chargement du modèle…</string>
     <string name="extract_litert_running">Extraction locale en cours…</string>
     <string name="extract_litert_loading_auto">Chargement automatique du modèle…</string>

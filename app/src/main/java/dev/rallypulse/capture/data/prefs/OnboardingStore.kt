@@ -54,6 +54,14 @@ class OnboardingStore(context: Context) {
         get() = prefs.getBoolean(KEY_SUSPENDED, false)
         set(value) = prefs.edit().putBoolean(KEY_SUSPENDED, value).apply()
 
+    /** LAN debug API switch (user 2026-12-11: Paramètres option "API réseau
+     *  local (debug)") — starts the no-auth HTTP mirror on port 8444. Default
+     *  OFF; never persisted as on across launches is NOT required, the switch
+     *  is a debug tool the user flips deliberately. */
+    var lanApiEnabled: Boolean
+        get() = prefs.getBoolean(KEY_LAN_API, false)
+        set(value) = prefs.edit().putBoolean(KEY_LAN_API, value).apply()
+
     private companion object {
         const val KEY_ONBOARDED = "onboarded"
         const val KEY_PRESETS = "presets_seeded"
@@ -63,6 +71,7 @@ class OnboardingStore(context: Context) {
         const val KEY_LLM_PERIOD = "llm_period_minutes"
         const val KEY_LLM_LAST_RUN = "llm_last_run_ms"
         const val KEY_SUSPENDED = "capture_suspended"
+        const val KEY_LAN_API = "lan_api_enabled"
         const val DEFAULT_LLM_PERIOD = 15
         const val MIN_LLM_PERIOD = 5
         const val MAX_LLM_PERIOD = 60

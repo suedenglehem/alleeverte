@@ -328,6 +328,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (!suspended && permissionGranted(getApplication())) rebindListener()
     }
 
+    /** LAN debug API (user 2026-12-11): the Paramètres switch mirrors the app's
+     *  data over plain HTTP on the wifi LAN, for a PC app to consume. Debug
+     *  only — NO auth, LAN only, off by default. */
+    private val lanApi = LanApiServer(
+        repo = repo,
+        prefs = prefs,
+        getSchedule = { _schedule.value },
+    )
+    private val _lanApiEnabled = MutableStateFlow(prefs.lanApiEnabled)
+    val lanApiEnabled: StateFlow<Boolean> = _lanApiEnabled.asStateFlow()
+
+    fun setLanApiEnabled(enabled: Boolean) {
+        prefs.lanApiEnabled = enabled
+        _lanApiEnabled.value = enabled
+        if (enabled) lanApi.start() else lanApi.stop()
+    }
+
+    /** "http://192.168.x.x:8444" when the phone has a LAN address, null on wifi-off. */
+    fun lanApiUrl(): String? = LanApiServer.baseUrl()
+
     /** "purger" (user 2026-12-11): delete every message that never contributed to
      *  Planning; [onDone] reports how many went (for the one-line feedback). */
     fun purgeNoiseMessages(onDone: (Int) -> Unit = {}) {
@@ -400,6 +420,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         healthMonitor.refreshPermission()
+        // LAN debug API survives app restarts if the user left the switch on.
+        if (prefs.lanApiEnabled) lanApi.start()
         // Seed club group presets once (no test traffic needed — real messages
         // arrive on their own), then sweep retro-assignments.
         viewModelScope.launch {
