@@ -114,32 +114,9 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                 )
 
-                // LAN debug API (user 2026-12-11): "add api enable option in
-                // parameters" — plain HTTP mirror on the wifi LAN for a PC app
-                // (debug only, no auth). URL shows live when the switch is on.
-                val lanOn by vm.lanApiEnabled.collectAsState()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        stringResource(R.string.settings_lan_api),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(checked = lanOn, onCheckedChange = { vm.setLanApiEnabled(it) })
-                }
-                Text(
-                    if (lanOn) {
-                        vm.lanApiUrl()?.let { stringResource(R.string.settings_lan_api_url, it) }
-                            ?: stringResource(R.string.settings_lan_api_nowifi)
-                    } else {
-                        stringResource(R.string.settings_lan_api_off)
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                // LAN debug API moved (user 2026-12-12) to the external-API
+                // configuration tab, under "Tester l'API" — "ça peut effrayer
+                // les paranoïaques, planque-le un peu".
 
                 // "Créneau : N minutes" removed (user 2026-12-09): prefs.slotMinutes
                 // was displayed here but consumed by nothing — the Planning grid

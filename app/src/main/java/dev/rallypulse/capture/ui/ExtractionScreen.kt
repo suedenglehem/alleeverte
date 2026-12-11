@@ -462,6 +462,33 @@ private fun ConfigCard(
                     else stringResource(R.string.extract_test),
                 )
             }
+            // LAN debug API (user 2026-12-11, moved here 2026-12-12 from
+            // Paramètres at the user's request: "ça peut effrayer les
+            // paranoïaques — planque-le un peu"). Sits on the EXTERNAL-API
+            // configuration tab, directly under "Tester l'API": same family of
+            // network-exposed switches. No auth, wifi-LAN only, off by default.
+            val lanOn by vm.lanApiEnabled.collectAsState()
+            OutlinedButton(
+                onClick = { vm.setLanApiEnabled(!lanOn) },
+                contentPadding = smallButtonPadding(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    if (lanOn) stringResource(R.string.extract_lan_api_on)
+                    else stringResource(R.string.extract_lan_api),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Text(
+                if (lanOn) {
+                    vm.lanApiUrl()?.let { stringResource(R.string.settings_lan_api_url, it) }
+                        ?: stringResource(R.string.settings_lan_api_nowifi)
+                } else {
+                    stringResource(R.string.settings_lan_api_off)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Button(
                 onClick = {
                     save()

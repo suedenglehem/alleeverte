@@ -79,7 +79,8 @@
     <string name="settings_add_group_role_attendance">Ajouter (présences)</string>
     <string name="settings_add_group_role_announcements">Ajouter (annonces)</string>
     <string name="settings_timezone">Fuseau horaire : %1$s</string>
-    <string name="settings_lan_api">API réseau local (debug)</string>
+    <string name="extract_lan_api">API LAN pour tests d\'ADB</string>
+    <string name="extract_lan_api_on">API LAN pour tests d\'ADB — activée (toucher pour arrêter)</string>
     <string name="settings_lan_api_off">Sans authentification, réservé au réseau local — pour un mirror PC. Désactivez quand vous avez fini.</string>
     <string name="settings_lan_api_url">En service : %1$s (/planning, /events, /messages, /schedule)</string>
     <string name="settings_lan_api_nowifi">En service — wifi désactivé ? L\'adresse LAN est indisponible.</string>
