@@ -88,6 +88,13 @@ Vidéo de démonstration (navigation réelle sur téléphone) :
    contiennent que le contenu des deux groupes du club.
    La clé API n'est jamais écrite dans le code ni dans les journaux.
 
+- **API réseau local (debug)** — un interrupteur dans Paramètres expose les
+  données de l'appli en HTTP simple sur le réseau wifi (`http://<ip>:8444`) :
+  `/planning` (le Planning complet, deux semaines, mêmes règles que l'écran),
+  `/events`, `/messages`, `/schedule`, `/health` — pour qu'un programme sur PC
+  affiche les mêmes informations. **Sans authentification, réservé au réseau
+  local** : à désactiver quand on a fini.
+
 ## Construire
 
 JDK **21** obligatoire (les bibliothèques LiteRT-LM sont en bytecode 21),
