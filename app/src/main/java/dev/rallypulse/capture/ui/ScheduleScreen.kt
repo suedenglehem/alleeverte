@@ -139,28 +139,44 @@ private fun SchedulePages(
 ) {
     val zone = ZoneId.of(timezoneId)
     val today = java.time.LocalDate.now(zone)
+    val week = schedule.days.size  // 7: LUNDI→DIMANCHE
+    val todayPage = schedule.todayIndex(zone)
     val startPage =
         // Sunday opens on MONDAY (user 2026-12-11: "when we open avtt on sunday,
-        // monday of the next week should be shown") — Sunday's page stays one
-        // swipe to the left, and upcomingDateIso maps LUNDI to tomorrow = next
-        // week's Monday, so the landing page carries next week's real dates.
-        if (today.dayOfWeek == java.time.DayOfWeek.SUNDAY) 0 else schedule.todayIndex(zone)
-    val pagerState = rememberPagerState(initialPage = startPage) { schedule.days.size }
+        // monday of the next week should be shown") — upcomingDateIso maps page 0
+        // on a Sunday to tomorrow = next week's Monday, so the landing page
+        // carries next week's real dates.
+        if (today.dayOfWeek == java.time.DayOfWeek.SUNDAY) 0 else todayPage
+    // TWO weeks of pages (user 2026-12-11: "extend planning to the next week"):
+    // 0..6 = the coming occurrence of each weekday (today's week), 7..13 = the
+    // same weekdays +7. Announcements dated beyond this week (the Sunday
+    // "je viens mardi prochain") become reachable by swiping.
+    val pagerState = rememberPagerState(initialPage = startPage) { week * 2 }
     val scope = rememberCoroutineScope()
+
+    fun dateFor(page: Int): String {
+        val base = SlotRoster.upcomingDateIso(today, page % week)
+        return if (page < week) base else java.time.LocalDate.parse(base).plusDays(7L).toString()
+    }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         DayPagerIndicator(
             days = schedule.days.map { it.day },
             current = pagerState.currentPage,
-            today = schedule.todayIndex(zone),  // the real today, not the landing page
+            today = todayPage,  // the real today, not the landing page
+            label = schedule.days[pagerState.currentPage % week].day +
+                " · " + runCatching {
+                    java.time.LocalDate.parse(dateFor(pagerState.currentPage))
+                        .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM"))
+                }.getOrDefault(""),
             onSelect = { page -> scope.launch { pagerState.animateScrollToPage(page) } },
         )
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth()) { page ->
             DayPage(
-                schedule.days[page],
-                isToday = page == schedule.todayIndex(zone),
+                schedule.days[page % week],
+                isToday = page == todayPage,
                 zone = zone,
-                dateIso = SlotRoster.upcomingDateIso(today, page),
+                dateIso = dateFor(page),
                 events = events,
                 onBandTap = onBandTap,
             )
@@ -169,12 +185,23 @@ private fun SchedulePages(
 }
 
 @Composable
-private fun DayPagerIndicator(days: List<String>, current: Int, today: Int, onSelect: (Int) -> Unit) {
+private fun DayPagerIndicator(
+    days: List<String>,
+    current: Int,
+    today: Int,
+    label: String,
+    onSelect: (Int) -> Unit,
+) {
+    val week = days.size
+    // 14 dots: this week, a wider gap, next week. Same size/look as before;
+    // the week gap + the dated label make the second week obvious.
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        days.forEachIndexed { i, name ->
+        (0 until week * 2).forEach { i ->
+            if (i == week) Spacer(Modifier.width(9.dp))
             val color = when {
                 i == current -> MaterialTheme.colorScheme.primary
                 i == today -> MaterialTheme.colorScheme.tertiary
@@ -185,12 +212,15 @@ private fun DayPagerIndicator(days: List<String>, current: Int, today: Int, onSe
                     .size(if (i == current) 10.dp else 7.dp)
                     .clip(CircleShape)
                     .background(color)
-                    .clickable(onClickLabel = name) { onSelect(i) },
+                    .clickable(
+                        onClickLabel = days[i % week] +
+                            if (i < week) " (cette semaine)" else " (semaine prochaine)",
+                    ) { onSelect(i) },
             )
         }
     }
     Text(
-        days[current],
+        label,
         style = MaterialTheme.typography.titleSmall,
         modifier = Modifier.fillMaxWidth(),
         textAlign = TextAlign.Center,

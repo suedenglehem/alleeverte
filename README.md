@@ -31,7 +31,10 @@ La spec produit complète est dans
 - **Planning** — la page Planning affiche les créneaux de la salle avec, sur
   chaque carte, les engagés du jour et la répartition Libre / Encadré /
   Indisponible. Un appui sur une bande de couleur ouvre le message WhatsApp
-  d'origine. Le Planning ouvre le dimanche sur le LUNDI de la semaine suivante.
+  d'origine. Le Planning déroule **deux semaines** (les 7 jours qui suivent +
+  la semaine suivante, dates réelles affichées sous les jours) ; il ouvre le
+  dimanche sur le LUNDI de la semaine suivante. Une annonce datée de la
+  semaine prochaine (« je viens mardi prochain ») est donc visible en swipant.
 - **Durée de vie** — les intentions extraites (qui vient, qui s'excuse, salle
   prise) vivent dans la base **indépendamment des messages** : quand un message
   est purgé (retention 7 jours, ou « purger »), son intention reste visible
