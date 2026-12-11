@@ -45,7 +45,17 @@ object SlotRoster {
         val status: String,
         val stampMs: Long,
         val id: Long,
-    )
+        /** Verdict confidence — drives the non-admin closure gate ([NON_ADMIN_CLOSURE_MIN]). */
+        val confidence: Double = 1.0,
+        /** Source group role of the source message; null = unknown (detached). */
+        val groupRole: String? = null,
+    ) {
+        /** A closure whose source group is KNOWN to be the players group — the
+         *  only case the non-admin gate applies to (user 2026-12-11). */
+        val isNonAdminClosure: Boolean
+            get() = EventGroups.of(intent) == EventGroup.CLOSED &&
+                groupRole == "ATTENDANCE"
+    }
 
     data class Roster(
         val engaged: List<String>,
@@ -86,7 +96,7 @@ object SlotRoster {
             rawEnd <= start -> 1440
             else -> rawEnd
         }
-        return SlotEvent(who, intent, date, start, end, v.status, v.stampMs, v.id)
+        return SlotEvent(who, intent, date, start, end, v.status, v.stampMs, v.id, v.confidence, v.groupRole)
     }
 
     /** Events overlapping one band (the same join rule as [compute]) — exposed
@@ -129,8 +139,14 @@ object SlotRoster {
         // the messages are the authority for the day's real state, above the
         // weekly planning (user 2026-12-09: "non non, une salle occupée c'est
         // une indisponibilité, et je ne la vois pas dans planning").
+        // Non-admin gate (user 2026-12-11): a closure from the PLAYERS group
+        // shows only at ≥ NON_ADMIN_CLOSURE_MIN — Pierre's question
+        // « C est ouvert et dispo la salle entre midi et 14h? » painted Friday
+        // closed at 0.7. Official closures come from the announcements group;
+        // a detached verdict (group unknown) is shown — the gate needs proof.
         val closed = inSlot
             .filter { EventGroups.of(it.intent) == EventGroup.CLOSED }
+            .filter { !it.isNonAdminClosure || it.confidence >= NON_ADMIN_CLOSURE_MIN }
             .map { e -> if (e.person.isEmpty()) "salle prise" else e.person }
             .distinctBy { it.lowercase() }
             .sortedBy { it.lowercase() }
@@ -152,6 +168,11 @@ object SlotRoster {
         today.plusDays(((weekdayIndex - today.dayOfWeek.ordinal) + 7) % 7L).toString()
 
     const val STATUS_REJECTED = "REJECTED"
+
+    /** Confidence a closure from the PLAYERS group needs to be shown on the
+     *  Planning (user 2026-12-11: official closures come from the announcements
+     *  group; Pierre's 0.7 question painted Friday closed). */
+    const val NON_ADMIN_CLOSURE_MIN = 0.95
 }
 
 /** Projection of an extracted event onto a slot roster entry (see [SlotRoster]). */
@@ -164,4 +185,7 @@ data class SlotEventView(
     val status: String,
     val stampMs: Long,
     val id: Long,
+    val confidence: Double = 1.0,
+    /** Source message's group role; null = unknown (detached verdict). */
+    val groupRole: String? = null,
 )

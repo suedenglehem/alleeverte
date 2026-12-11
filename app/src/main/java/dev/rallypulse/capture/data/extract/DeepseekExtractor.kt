@@ -168,9 +168,10 @@ class DeepseekExtractor(context: Context) {
         // response_format=json_object makes the model answer {"events": [...]};
         // tolerate a bare array too (older endpoints / other providers).
         val ids = batch.map { it.id }
+        val roles = batch.associate { it.id to it.groupRole } // non-admin closure gate
         val payloadText = extractEventsArray(raw)
         val events = try {
-            ExtractionParser.parse(payloadText, ids)
+            ExtractionParser.parse(payloadText, ids, roles)
         } catch (pe: ExtractionParseException) {
             // One retry with a blunt reminder — small models sometimes answer in
             // prose on the first pass even under json_object. The exception text
@@ -193,7 +194,7 @@ class DeepseekExtractor(context: Context) {
                     })
                 }
             }
-            ExtractionParser.parse(extractEventsArray(postChatCompletion(body2.toString())), ids)
+            ExtractionParser.parse(extractEventsArray(postChatCompletion(body2.toString())), ids, roles)
         }
         return Result(events, raw.take(400))
     }

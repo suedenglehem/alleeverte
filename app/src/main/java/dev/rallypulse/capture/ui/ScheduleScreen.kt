@@ -95,6 +95,10 @@ fun ScheduleScreen(vm: AppViewModel, nav: NavTo) {
                     status = e.event.humanStatus,
                     stampMs = e.event.extractedAtMs,
                     id = e.event.id,
+                    // Non-admin closure gate (user 2026-12-11): the Planning
+                    // shows a players-group closure only at ≥ 0.95.
+                    confidence = e.event.confidence,
+                    groupRole = e.messageGroup,
                 ),
             )
         }

@@ -149,6 +149,47 @@ class ExtractionParserTest {
         assertEquals(IntentType.CLUB_CLOSURE, e.intent)
     }
 
+    // Non-admin closure gate (user 2026-12-11): Pierre's question
+    // « C est ouvert et dispo la salle entre midi et 14h » landed as a 0.7
+    // CLUB_CLOSURE on Friday. Official closures come from the announcements
+    // group; the parser enforces ≥ 0.95 for a closure from the players group.
+    @Test fun `closure from players group below 095 demoted to AMBIGUOUS with review`() {
+        val e = ExtractionParser.parse(
+            """{"message_id":1,"intent":"CLUB_CLOSURE","date_start":"2026-12-11","time_start":"12:00","time_end":"14:00","confidence":0.7,"requires_review":false}""",
+            expectedIds = listOf(1L),
+            roles = mapOf(1L to "ATTENDANCE"),
+        ).single()
+        assertEquals(IntentType.AMBIGUOUS, e.intent)
+        assertTrue("non-admin closure must need review", e.requiresReview)
+    }
+
+    @Test fun `closure from players group at 095 counts`() {
+        val e = ExtractionParser.parse(
+            """{"message_id":1,"intent":"PARTIAL_CLOSURE","person":"Enzo","date_start":"2026-12-12","time_start":"14:00","time_end":"18:00","confidence":0.95,"requires_review":false}""",
+            expectedIds = listOf(1L),
+            roles = mapOf(1L to "ATTENDANCE"),
+        ).single()
+        assertEquals(IntentType.PARTIAL_CLOSURE, e.intent)
+        assertTrue(!e.requiresReview)
+    }
+
+    @Test fun `closure from announcements group keeps the normal 07 bar`() {
+        val e = ExtractionParser.parse(
+            """{"message_id":1,"intent":"CLUB_CLOSURE","date_start":"2026-12-12","time_start":null,"time_end":null,"confidence":0.8,"requires_review":false}""",
+            expectedIds = listOf(1L),
+            roles = mapOf(1L to "ANNOUNCEMENTS"),
+        ).single()
+        assertEquals(IntentType.CLUB_CLOSURE, e.intent)
+        assertTrue(!e.requiresReview)
+    }
+
+    @Test fun `no roles map means no gate (backward compatible)`() {
+        val e = parseOne(
+            """{"message_id":1,"intent":"CLUB_CLOSURE","date_start":"2026-12-11","confidence":0.7,"requires_review":false}""",
+        )
+        assertEquals(IntentType.CLUB_CLOSURE, e.intent)
+    }
+
     @Test fun `truncated array salvaged to last complete element with review`() {
         val raw = """
             [{"message_id":1,"intent":"ATTENDANCE_COMMITMENT","person":"Pierre","confidence":0.9},

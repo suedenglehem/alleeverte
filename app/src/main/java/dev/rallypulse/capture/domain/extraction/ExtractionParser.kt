@@ -32,8 +32,13 @@ object ExtractionParser {
      * `message_id`; when the event count matches the batch we map events
      * positionally (the prompt contract is one per message, in order). When the
      * counts mismatch, positional mapping is unreliable → review flag.
+     *
+     * [roles]: messageId → group role ("ATTENDANCE" | "ANNOUNCEMENTS"). The
+     * non-admin closure gate (user 2026-12-11): a closure from the players
+     * group needs [CLOSURE_NON_ADMIN_MIN_CONFIDENCE] to count — the prompt
+     * asks for it, the parser ENFORCES it (the model is untrusted).
      */
-    fun parse(raw: String, expectedIds: List<Long> = emptyList()): List<ValidatedEvent> {
+    fun parse(raw: String, expectedIds: List<Long> = emptyList(), roles: Map<Long, String> = emptyMap()): List<ValidatedEvent> {
         val cleaned = locateJson(stripFences(raw))
         val arrayText = when {
             cleaned.startsWith("[") -> cleaned
@@ -61,6 +66,7 @@ object ExtractionParser {
                 fallbackMessageId = expectedIds.getOrNull(i),
                 fallbackReliable = positionalReliable,
                 allowedIds = expectedIds.toSet(),
+                roles = roles,
             )
         }
     }
@@ -124,6 +130,7 @@ object ExtractionParser {
         fallbackMessageId: Long? = null,
         fallbackReliable: Boolean = true,
         allowedIds: Set<Long> = emptySet(),
+        roles: Map<Long, String> = emptyMap(),
     ): ValidatedEvent? {
         // An id the model invented (the on-device 1.7B answers "message_id":1
         // whatever the real ids are, 2026-12-09) must NOT win: it would land
@@ -135,11 +142,22 @@ object ExtractionParser {
         val resolvedId = modelId ?: fallbackMessageId ?: return null
         val intent = IntentType.entries.firstOrNull { it.name.equals(d.intent.trim(), ignoreCase = true) }
         val confidence = (d.confidence ?: 0.0).coerceIn(0.0, 1.0)
+        // Non-admin closure gate (user 2026-12-11): official closures come from
+        // the announcements group; a closure from the PLAYERS group counts only
+        // at confidence ≥ [CLOSURE_NON_ADMIN_MIN_CONFIDENCE], below that it is
+        // demoted to AMBIGUOUS + review. The phone proved the need: Pierre's
+        // question « C est ouvert et dispo la salle entre midi et 14h? » landed
+        // as a 0.7 CLUB_CLOSURE on Friday — the model is untrusted, so the
+        // parser enforces what the prompt only asks for.
+        val nonAdminClosure = intent != null &&
+            EventGroups.of(intent) == EventGroup.CLOSED &&
+            roles[resolvedId] == "ATTENDANCE" &&
+            confidence < CLOSURE_NON_ADMIN_MIN_CONFIDENCE
         val flagged = intent == null || d.requiresReview == true || confidence < REVIEW_THRESHOLD ||
             extraReview || foreignId || (positionalGuess && !fallbackReliable)
         return ValidatedEvent(
             messageId = resolvedId,
-            intent = intent ?: IntentType.AMBIGUOUS,
+            intent = if (nonAdminClosure) IntentType.AMBIGUOUS else (intent ?: IntentType.AMBIGUOUS),
             intentRaw = d.intent,
             person = d.person?.trim()?.takeIf { it.isNotEmpty() && it.length <= 80 },
             dateStart = normalizeDate(d.dateStart),
@@ -147,13 +165,17 @@ object ExtractionParser {
             timeEnd = normalizeTime(d.timeEnd),
             confidence = if (intent == null) 0.0 else confidence,
             // Unknown intent is the strongest signal of all that a human must look.
-            requiresReview = flagged || intent == null,
+            requiresReview = flagged || intent == null || nonAdminClosure,
             reason = d.reason?.trim()?.takeIf { it.isNotEmpty() }?.take(200),
         )
     }
 
     /** Anything below this confidence needs a human (PRD §7.6). */
     const val REVIEW_THRESHOLD = 0.7
+
+    /** A closure stated in the players group needs this confidence to count
+     *  (user 2026-12-11 — official closures come from the announcements group). */
+    const val CLOSURE_NON_ADMIN_MIN_CONFIDENCE = 0.95
 
     private fun normalizeDate(s: String?): String? {
         val t = s?.trim() ?: return null

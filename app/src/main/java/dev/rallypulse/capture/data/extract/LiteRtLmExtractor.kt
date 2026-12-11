@@ -262,6 +262,10 @@ class LiteRtLmExtractor(context: Context) {
         batch: List<ExtractionInput>,
     ): List<ValidatedEvent> {
         val ids = batch.map { it.id }
+        // Group roles travel with the batch: the non-admin closure gate
+        // (user 2026-12-11, Pierre's question as a 0.7 closure) is enforced in
+        // ExtractionParser.parse via this map.
+        val roles = batch.associate { it.id to it.groupRole }
         val prompt = ExtractionPrompt.batchUserPrompt(timezoneId, batch)
         // Reasoning models (Ministral-3, 2026-12-09) MUST think before answering
         // (card: "works the problem step-by-step", "generous token budget").
@@ -277,7 +281,7 @@ class LiteRtLmExtractor(context: Context) {
                 sampler = SamplerConfig(topK = 20, topP = 0.95, temperature = 0.3),
             )
             return try {
-                ExtractionParser.parse(extractEventsArray(rawR), ids)
+                ExtractionParser.parse(extractEventsArray(rawR), ids, roles)
             } catch (pe: ExtractionParseException) {
                 CaptureLog.d("litertlm: reasoning free-form parse failed (raw=${rawR.length})")
                 throw pe
@@ -286,7 +290,7 @@ class LiteRtLmExtractor(context: Context) {
         val raw = send(engine, prompt, responseFormat = EVENTS_FORMAT, batch = batch)
         val payload = extractEventsArray(raw)
         val got = try {
-            ExtractionParser.parse(payload, ids)
+            ExtractionParser.parse(payload, ids, roles)
         } catch (pe: ExtractionParseException) {
             // Grammar decoding can be refused by a model whose template the
             // runtime doesn't support; fall back to the same blunt reminder
@@ -298,7 +302,7 @@ class LiteRtLmExtractor(context: Context) {
                 batch = batch,
             )
             try {
-                ExtractionParser.parse(extractEventsArray(raw2), ids)
+                ExtractionParser.parse(extractEventsArray(raw2), ids, roles)
             } catch (pe2: ExtractionParseException) {
                 CaptureLog.d("litertlm: parse failed too (grammar off, raw2=${raw2.length})")
                 throw pe2
@@ -315,7 +319,7 @@ class LiteRtLmExtractor(context: Context) {
                 batch = batch,
                 sampler = SamplerConfig(topK = 40, topP = 0.9, temperature = 0.4),
             )
-            return runCatching { ExtractionParser.parse(extractEventsArray(raw3), ids) }.getOrDefault(got)
+            return runCatching { ExtractionParser.parse(extractEventsArray(raw3), ids, roles) }.getOrDefault(got)
         }
         return got
     }

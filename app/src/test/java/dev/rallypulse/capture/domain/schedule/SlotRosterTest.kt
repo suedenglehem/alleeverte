@@ -158,4 +158,33 @@ class SlotRosterTest {
         assertNull(junk)
         assertFalse(junk != null)
     }
+
+    // Non-admin closure gate (user 2026-12-11): Pierre's question
+    // « C est ouvert et dispo la salle entre midi et 14h » painted Friday closed
+    // at 0.7. A closure from the players group shows only at ≥ 0.95; a detached
+    // verdict (group unknown) stays shown.
+    @Test fun `players-group closure below 095 not shown, at 095 shown`() {
+        val low = SlotRoster.event(
+            SlotEventView(null, "CLUB_CLOSURE", "2026-12-09", "19:30", "21:00", "UNREVIEWED", 1, 1, confidence = 0.7, groupRole = "ATTENDANCE"),
+        )!!
+        val high = SlotRoster.event(
+            SlotEventView(null, "CLUB_CLOSURE", "2026-12-09", "19:30", "21:00", "UNREVIEWED", 1, 2, confidence = 0.95, groupRole = "ATTENDANCE"),
+        )!!
+        val r = SlotRoster.compute("2026-12-09", listOf(low, high), supervised)
+        assertEquals(listOf("salle prise"), r.closed)
+    }
+
+    @Test fun `announcements-group closure shows below 095`() {
+        val e = SlotRoster.event(
+            SlotEventView(null, "CLUB_CLOSURE", "2026-12-09", "19:30", "21:00", "UNREVIEWED", 1, 1, confidence = 0.7, groupRole = "ANNOUNCEMENTS"),
+        )!!
+        assertEquals(listOf("salle prise"), SlotRoster.compute("2026-12-09", listOf(e), supervised).closed)
+    }
+
+    @Test fun `detached closure group-unknown shows below 095`() {
+        val e = SlotRoster.event(
+            SlotEventView(null, "CLUB_CLOSURE", "2026-12-09", "19:30", "21:00", "UNREVIEWED", 1, 1, confidence = 0.7, groupRole = null),
+        )!!
+        assertEquals(listOf("salle prise"), SlotRoster.compute("2026-12-09", listOf(e), supervised).closed)
+    }
 }

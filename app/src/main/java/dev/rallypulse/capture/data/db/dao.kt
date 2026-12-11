@@ -319,12 +319,18 @@ interface ExtractedEventDao {
     fun observeRecent(limit: Int): Flow<List<ExtractedEventEntity>>
 
     /** Events with their source message (review UI: PRD §7.5 — show the exact source message).
-     *  After a detach (retention/purge), the source snapshot columns stand in. */
+     *  After a detach (retention/purge), the source snapshot columns stand in.
+     *  messageGroup (non-admin closure gate, user 2026-12-11): the source
+     *  message's group role; NULL after a detach — a detached closure is shown
+     *  (its group is unknown, the gate only fires on a KNOWN players group). */
     @Query("""
         SELECT e.*, COALESCE(m.text, e.sourceText) AS messageText,
                COALESCE(m.senderDisplayName, e.sourceSender) AS messageSender,
-               COALESCE(m.messageTimestampMs, e.sourceTs) AS messageTs
-        FROM extracted_events e LEFT JOIN messages m ON m.id = e.messageId
+               COALESCE(m.messageTimestampMs, e.sourceTs) AS messageTs,
+               g.role AS messageGroup
+        FROM extracted_events e
+        LEFT JOIN messages m ON m.id = e.messageId
+        LEFT JOIN source_groups g ON g.id = m.groupId
         ORDER BY e.extractedAtMs DESC, e.id DESC
         LIMIT :limit
     """)
@@ -334,8 +340,11 @@ interface ExtractedEventDao {
     @Query("""
         SELECT e.*, COALESCE(m.text, e.sourceText) AS messageText,
                COALESCE(m.senderDisplayName, e.sourceSender) AS messageSender,
-               COALESCE(m.messageTimestampMs, e.sourceTs) AS messageTs
-        FROM extracted_events e LEFT JOIN messages m ON m.id = e.messageId
+               COALESCE(m.messageTimestampMs, e.sourceTs) AS messageTs,
+               g.role AS messageGroup
+        FROM extracted_events e
+        LEFT JOIN messages m ON m.id = e.messageId
+        LEFT JOIN source_groups g ON g.id = m.groupId
         WHERE e.requiresReview = 1 AND e.humanStatus = 'UNREVIEWED'
         ORDER BY e.confidence ASC
         LIMIT :limit
@@ -397,6 +406,10 @@ data class EventWithSource(
     val messageText: String?,
     val messageSender: String?,
     val messageTs: Long?,
+    /** Source message's group role ("ATTENDANCE" | "ANNOUNCEMENTS"); null once
+     *  detached — the non-admin closure gate (user 2026-12-11) fires only on a
+     *  KNOWN players group, a detached closure stays shown. */
+    val messageGroup: String? = null,
 )
 
 @Dao

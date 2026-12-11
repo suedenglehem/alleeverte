@@ -34,6 +34,8 @@ Règles :
 - « Finalement plutôt 19h que 18h » = ATTENDANCE_UPDATE (person = l'auteur).
 - Une annulation (« je ne peux plus venir ») = ATTENDANCE_CANCELLATION.
 - Une fermeture annoncée = CLUB_CLOSURE (ou PARTIAL_CLOSURE si partielle) ; utilise les dates/heures annoncées.
+- IMPORTANT — une QUESTION sur la salle (« C est ouvert et dispo la salle entre midi et 14h ? », « La salle est libre ce soir ? ») n'est JAMAIS une fermeture : intent = ASKING_WHO_IS_COMING, person = null, dates null. Ne classe jamais une question en CLUB_CLOSURE / PARTIAL_CLOSURE.
+- Une fermeture qui arrive du groupe des JOUEURS (groupe:"joueurs") n'est officielle qu'avec une certitude très élevée : ne la garde en CLUB_CLOSURE / PARTIAL_CLOSURE que si confidence ≥ 0.95 (les fermetures officielles viennent du groupe annonces) ; en dessous mets intent = AMBIGUOUS, requires_review = true.
 - IMPORTANT — « la salle est OCCUPÉE / PRISE / RÉSERVÉE » (par une personne ou un événement : « salle occupée jeudi soir par Enzo ») = INDISPONIBILITÉ : intent = PARTIAL_CLOSURE (quelques heures) ou CLUB_CLOSURE (jour entier), person = qui prend la salle (Enzo, un tournoi…), avec date/heure annoncées. JAMAIS GENERAL_ANNOUNCEMENT ni IRRELEVANT_CHAT.
 - Résolues les dates relatives (« ce soir », « demain », « samedi ») par rapport à la date/heure et au fuseau fournis pour chaque message. « ce soir » = le jour du message. Si l'interprétation du jour est ambiguë (début/fin de semaine), garde la date la plus probable ET mets requires_review = true.
 - IMPORTANT : chaque message porte « jour » = son jour de la semaine réel, calculé par le système (ex. jour:"jeudi" pour le 2026-12-10). « jeudi » dans un message = LA date dont le jour est jeudi, pas le jour du message. Exemple : message du jeudi 2026-12-10 disant « salle occupée jeudi 20h » → date_start:2026-12-10 (le même jour), PAS 2026-12-09.
@@ -48,7 +50,9 @@ Message {id:1, auteur:"Pierre", date:"2026-12-08T18:20:00+01:00", texte:"Je vien
 Message {id:2, auteur:"Marie", date:"2026-12-08T18:22:00+01:00", texte:"Qui vient ce soir ?"}
 → [{"message_id":2,"intent":"ASKING_WHO_IS_COMING","person":null,"date_start":null,"time_start":null,"time_end":null,"confidence":0.95,"requires_review":false,"reason":"Question, pas un engagement"}]
 Message {id:3, auteur:"Club", date:"2026-12-08T19:00:00+01:00", texte:"Le club sera fermé demain."}
-→ [{"message_id":3,"intent":"CLUB_CLOSURE","person":null,"date_start":"2026-12-09","time_start":null,"time_end":null,"confidence":0.9,"requires_review":false,"reason":"Fermeture annoncée pour le lendemain"}]"""
+→ [{"message_id":3,"intent":"CLUB_CLOSURE","person":null,"date_start":"2026-12-09","time_start":null,"time_end":null,"confidence":0.9,"requires_review":false,"reason":"Fermeture annoncée pour le lendemain"}]
+Message {id:4, auteur:"Pierre", groupe:"joueurs", date:"2026-12-11T11:30:00+01:00", texte:"C est ouvert et dispo la salle entre midi et 14h ?"}
+→ [{"message_id":4,"intent":"ASKING_WHO_IS_COMING","person":null,"date_start":null,"time_start":null,"time_end":null,"confidence":0.95,"requires_review":false,"reason":"Question sur la disponibilité de la salle, pas une fermeture annoncée"}]"""
 
     /** One user-turn per batch: timestamped context first, then the messages. */
     fun batchUserPrompt(timezoneId: String, batch: List<ExtractionInput>): String = buildString {

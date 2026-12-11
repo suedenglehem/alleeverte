@@ -173,6 +173,7 @@ class LanApiServer(
                     put("messageText", JsonPrimitive(e.messageText))
                     put("messageSender", JsonPrimitive(e.messageSender))
                     put("messageTs", JsonPrimitive(e.messageTs))
+                    put("messageGroup", JsonPrimitive(e.messageGroup))
                 })
             }
         }
@@ -242,6 +243,9 @@ class LanApiServer(
                         status = e.event.humanStatus,
                         stampMs = e.event.extractedAtMs,
                         id = e.event.id,
+                        // Same gate as the phone (user 2026-12-11).
+                        confidence = e.event.confidence,
+                        groupRole = e.messageGroup,
                     ),
                 )
             }
