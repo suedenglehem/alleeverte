@@ -54,7 +54,7 @@ Vidéo de démonstration (navigation réelle sur téléphone) :
 
 | Planning | Messages | Paramètres | À propos |
 |---|---|---|---|
-| ![Planning](screenshots/10-planning.png) | ![Messages](screenshots/20-messages.png) | ![Paramètres](screenshots/30-parametres.png) | ![À propos](screenshots/40-apropos.png) |
+| ![Planning](screenshots/00-planning.jpg) | ![Messages](screenshots/32-messages.jpg) | ![Paramètres](screenshots/30-parametres.png) | ![À propos](screenshots/40-about.jpg) |
 
 ## Comment ça marche
 
