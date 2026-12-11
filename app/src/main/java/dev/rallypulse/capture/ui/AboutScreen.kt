@@ -3,6 +3,8 @@ package dev.rallypulse.capture.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,7 +74,7 @@ fun AboutScreen(nav: NavTo) {
                     Line(stringResource(R.string.about_what_1))
                     Line(stringResource(R.string.about_what_2))
                     Line(stringResource(R.string.about_what_3))
-                    Line(stringResource(R.string.about_what_4))
+                    MinistralLine(stringResource(R.string.about_what_4))
                 }
                 SectionCard(stringResource(R.string.about_sec_how)) {
                     Line(stringResource(R.string.about_how_1))
@@ -143,6 +145,49 @@ private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Un
                 color = MaterialTheme.colorScheme.primary,
             )
             content()
+        }
+    }
+}
+
+/**
+ * The LiteRT-LM line with the model name as a link (user 2026-12-11: "make
+ * Ministral word a link to hugging face page of Ministral"). The string marks
+ * the word with pipes: "LiteRT-LM (|Ministral| sur le téléphone…)"; the
+ * prefix, the link and the suffix flow as one paragraph.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MinistralLine(text: String) {
+    val uriHandler = LocalUriHandler.current
+    val parts = text.split("|")
+    val prefix = parts.getOrNull(0).orEmpty()
+    val word = parts.getOrNull(1) ?: "Ministral"
+    val suffix = parts.getOrNull(2).orEmpty()
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            "•",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.width(10.dp),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (prefix.isNotEmpty()) Text(prefix, style = MaterialTheme.typography.bodySmall)
+            Text(
+                word,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    textDecoration = TextDecoration.Underline,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable {
+                        uriHandler.openUri(
+                            "https://huggingface.co/litert-community/Ministral-3-3B-Reasoning-2512",
+                        )
+                    },
+            )
+            if (suffix.isNotEmpty()) Text(suffix, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

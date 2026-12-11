@@ -55,9 +55,9 @@ La spec produit complète est dans
 Vidéo de démonstration (navigation réelle sur téléphone) :
 [`screenshots/video_demo.mp4`](screenshots/video_demo.mp4)
 
-| Planning | Messages | Paramètres | À propos |
-|---|---|---|---|
-| ![Planning](screenshots/00-planning.jpg) | ![Messages](screenshots/32-messages.jpg) | ![Paramètres](screenshots/30-parametres.png) | ![À propos](screenshots/40-about.jpg) |
+| Planning | Messages | Paramètres |
+|---|---|---|
+| ![Planning](screenshots/00-planning.jpg) | ![Messages](screenshots/32-messages.jpg) | ![Paramètres](screenshots/30-parametres.png) |
 
 ## Comment ça marche
 

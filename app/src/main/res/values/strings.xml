@@ -173,7 +173,7 @@
     <string name="about_what_1">Écoute les notifications WhatsApp des groupes du club (avec votre accord, via l\'accès « Notifications » du système) et enregistre expéditeur, contenu et date réelle du message.</string>
     <string name="about_what_2">Un modèle d\'IA lit les messages et en tire des intentions : engagement à venir, venue incertaine, mise à jour, annulation, demande de partenaire de jeu, annonce du club.</string>
     <string name="about_what_3">Le Planning affiche les créneaux de la salle avec les engagés du jour et la répartition Libre / Encadré / Indisponible. La page Messages montre le flux capturé, avec recherche, filtres et statistiques.</string>
-    <string name="about_what_4">Deux moteurs au choix : LiteRT-LM (Qwen3-1.7B sur le téléphone, rien ne sort de l\'appareil) ou une API externe que vous choisissez.</string>
+    <string name="about_what_4">Deux moteurs au choix : LiteRT-LM (|Ministral| sur le téléphone, rien ne sort de l\'appareil) ou une API externe que vous choisissez.</string>
     <string name="about_sec_how">Comment ça marche</string>
     <string name="about_how_1">L\'installation apporte tout : la version complète contient le modèle intégré à l\'APK, installé tout seul au premier lancement ; la version légère le télécharge depuis huggingface.co après votre accord.</string>
     <string name="about_how_2">Un service de premier plan garde l\'écoute vivante ; chaque notification est filtrée (WhatsApp seulement), dédupliquée, normalisée, puis stockée dans une base locale.</string>
