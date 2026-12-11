@@ -31,12 +31,19 @@ La spec produit complète est dans
 - **Planning** — la page Planning affiche les créneaux de la salle avec, sur
   chaque carte, les engagés du jour et la répartition Libre / Encadré /
   Indisponible. Un appui sur une bande de couleur ouvre le message WhatsApp
-  d'origine.
+  d'origine. Le Planning ouvre le dimanche sur le LUNDI de la semaine suivante.
+- **Durée de vie** — les intentions extraites (qui vient, qui s'excuse, salle
+  prise) vivent dans la base **indépendamment des messages** : quand un message
+  est purgé (retention 7 jours, ou « purger »), son intention reste visible
+  dans le Planning, avec le texte WhatsApp exact conservé en copie. Un message
+  du dimanche qui annonce le mardi de la semaine suivante ne disparaît donc
+  jamais avant le mardi.
 - **Messages** — la page Messages montre les messages capturés, la recherche
   (en bas), les filtres centrés et les compteurs. Deux boutons dans le titre :
   **suspendre** (AVTT arrête d'écouter les notifications, avec confirmation ;
   au lancement suivant l'appli rappelle que la capture est arrêtée) et
-  **purger** (supprime les messages qui n'ont rien apporté au planning).
+  **purger** (supprime les messages qui n'ont rien apporté au planning —
+  impossible pour un message qui a produit une intention utile).
 - **Navigation** — un menu (engrenage, en haut à droite) sur toutes les pages :
   Planning, Messages, Paramètres, À propos.
 
