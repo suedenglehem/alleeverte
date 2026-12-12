@@ -9,12 +9,14 @@ import android.os.StatFs
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.rallypulse.capture.AppRuntime
 import dev.rallypulse.capture.capture.CaptureHealthMonitor
 import dev.rallypulse.capture.data.db.EventWithSource
 import dev.rallypulse.capture.data.db.MessageEntity
 import dev.rallypulse.capture.data.extract.DeepseekExtractor
 import dev.rallypulse.capture.data.extract.ExtractionConfig
 import dev.rallypulse.capture.data.extract.LiteRtLmExtractor
+import dev.rallypulse.capture.data.extract.ModelGuards
 import dev.rallypulse.capture.domain.extraction.ExtractionInput
 import dev.rallypulse.capture.domain.extraction.ExtractionParseException
 import dev.rallypulse.capture.domain.extraction.ValidatedEvent
@@ -53,7 +55,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val extractor = DeepseekExtractor(application)
     val extractionConfig: ExtractionConfig = ExtractionConfig(application)
     // On-device PRIMARY backend (docs/LLM_PHASE2_PLAN.md): zero network.
-    private val litertExtractor = LiteRtLmExtractor(application)
+    // Process singleton — the background engine shares the SAME loaded model
+    // (2026-12-13; two loads of the 3B model = OOM on the P30).
+    private val litertExtractor = LiteRtLmExtractor.get(application)
 
     /** Which tab is active on the extraction screen — persisted in prefs so the
      *  choice survives leaving the screen ("Retour") and app restarts. */
@@ -119,33 +123,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * the models dir lives on via StatFs; budget = [MODEL_DISK_BUDGET]
      * (4 Go: the 2.34 Go bundle + headroom for a partial download).
      */
-    fun hasRoomForModel(): Boolean {
-        val dir = litertExtractor.modelDir
-        return runCatching {
-            val stat = StatFs(dir.absolutePath)
-            stat.availableBlocksLong * stat.blockSizeLong >= MODEL_DISK_BUDGET
-        }.getOrDefault(false)
-    }
+    fun hasRoomForModel(): Boolean = ModelGuards.roomOk(litertExtractor.modelDir)
 
     /**
      * RAM guard (user 2026-12-11: "it should not install itself on phones with
      * less than 6gb of ram"). The 3B reasoning model needs ~4.5 Go resident —
      * below 6 Go total the phone kills it mid-run.
      */
-    fun hasRamForModel(): Boolean {
-        val am = getApplication<Application>().getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val mem = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-        return mem.totalMem >= MODEL_RAM_MIN
-    }
+    fun hasRamForModel(): Boolean = ModelGuards.ramOk(getApplication())
 
     /** Non-null = the model install is blocked, with the French message to
-     *  show (disk and/or RAM guard). Null = install allowed. */
-    fun modelBlockedMsg(): String? = when {
-        !hasRoomForModel() && !hasRamForModel() -> "Téléphone trop limité : il manque de la place libre (4 Go requis) et de la mémoire RAM (6 Go requis). Le modèle ne peut pas être installé."
-        !hasRoomForModel() -> "Pas assez de place libre : 4 Go nécessaires pour le modèle. Libérez de l'espace (photos, applications) puis réessayez."
-        !hasRamForModel() -> "Mémoire RAM insuffisante : 6 Go nécessaires pour exécuter le modèle. Ce téléphone ne peut pas l'installer."
-        else -> null
-    }
+     *  show (disk and/or RAM guard). Null = install allowed. Shared with the
+     *  background engine via [ModelGuards] (2026-12-13) so UI and background
+     *  obey the identical budget. */
+    fun modelBlockedMsg(): String? = ModelGuards.blockedMsg(getApplication(), litertExtractor.modelDir)
 
     /** Re-scan the models dir (file copied/removed while the app was open). */
     fun refreshLitertModels() {
@@ -547,6 +538,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     init {
+        // The UI ticker (below) owns the extraction cycle while a UI is alive;
+        // the process-scope engine (RallyPulseApp → AutoExtractionEngine)
+        // takes over the moment this ViewModel dies (Activity leaves the
+        // foreground, 2026-12-13). The heartbeat tells the engine we are here.
+        AppRuntime.touchUi()
         // Baseline the count at startup (user 2026-12-09): a periodic run fires
         // only when messages arrive while the app is running — never on launch
         // over pre-existing backlog.
@@ -578,8 +574,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun runExtraction(limit: Int = 12) {
         if (_extractionBusy.value) return
+        // Shared with the background engine (2026-12-13): ONE run at a time on
+        // the singleton model — a tap while a background pass is chewing the
+        // backlog must not load the 3B engine a second time.
+        if (AppRuntime.extractionRunning) {
+            _extractionStatus.value = "Extraction déjà en cours en arrière-plan…"
+            return
+        }
         viewModelScope.launch {
             _extractionBusy.value = true
+            AppRuntime.extractionRunning = true
             _extractionStatus.value = null
             try {
                 val provider = activeProvider()
@@ -634,6 +638,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _extractionStatus.value = "Échec : ${e.message?.take(120) ?: e.javaClass.simpleName}"
             } finally {
                 recordLlmRun() // every ATTEMPT — a failed run stamps "last LLM run" too
+                AppRuntime.extractionRunning = false
                 _extractionBusy.value = false
             }
         }

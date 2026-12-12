@@ -47,7 +47,7 @@ import java.io.File
  * -Xskip-metadata-version-check (app/build.gradle.kts) stays: every published
  *  version ships Kotlin-2.2 metadata, rejected by our 1.9.22 compiler.
  */
-class LiteRtLmExtractor(context: Context) {
+class LiteRtLmExtractor private constructor(context: Context) {
 
     private val appContext = context.applicationContext
 
@@ -385,6 +385,16 @@ class LiteRtLmExtractor(context: Context) {
         private const val REASONING_CHUNK_SIZE = 8
 
         const val PROVIDER = "litertlm"
+
+        /** Process singleton (2026-12-13): the UI ViewModel and the background
+         *  engine share ONE loaded model. Two instances would load the 3B
+         *  reasoning model twice — ~9 Go on an 8 Go phone, killed on the spot. */
+        @Volatile
+        private var instance: LiteRtLmExtractor? = null
+
+        fun get(context: Context): LiteRtLmExtractor = instance ?: synchronized(this) {
+            instance ?: LiteRtLmExtractor(context).also { instance = it }
+        }
 
         /** Grammar schema for ResponseFormat.json: the events envelope the
          *  parser expects. Nullable fields mirror the prompt's `... ou null`. */

@@ -89,6 +89,10 @@ class MainActivity : ComponentActivity() {
  */
 @Composable
 fun RootScreen(vm: AppViewModel = viewModel()) {
+    // UI heartbeat for the background extraction engine (2026-12-13): stamped
+    // on every composition, so the engine knows a UI is alive and leaves the
+    // periodic cycle to the ViewModel ticker.
+    AppRuntime.touchUi()
     val state by vm.state.collectAsState()
     // Dialog dismissal must recompose RootScreen: prefs (litertAsked) are not
     // observable, so the VM mirrors "dialog done this session" in a StateFlow
