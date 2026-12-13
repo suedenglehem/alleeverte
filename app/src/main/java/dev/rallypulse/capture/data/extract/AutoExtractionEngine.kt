@@ -83,6 +83,7 @@ class AutoExtractionEngine(application: Context) {
         // while no UI ran, or a pending backlog sits — fire. (The engine never
         // baselines a count, so "moved" does not exist headless: the backlog
         // query IS the truth — a message nobody extracted by this provider.)
+        android.util.Log.i(TAG, "tick moteur: msgs=$count backlog=$backlog backend=${config.backend}")
         if (count == 0 || !backlog) return
 
         // Backend readiness, mirroring the UI gates.

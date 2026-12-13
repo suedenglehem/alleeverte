@@ -55,6 +55,7 @@ class LanApiServer(
     private val repo: CaptureRepository,
     private val prefs: OnboardingStore,
     private val getSchedule: () -> ClubSchedule?,
+    private val diagnostics: () -> Map<String, Any?> = { emptyMap() },
 ) {
 
     private var socket: ServerSocket? = null
@@ -129,6 +130,19 @@ class LanApiServer(
                 "/health" -> respond(client, 200, buildJsonObject {
                     put("ok", JsonPrimitive(true))
                     put("version", JsonPrimitive(dev.rallypulse.capture.BuildConfig.GIT_COMMIT))
+                    // Engine state (user 2026-12-13: "llm hasn't been fired a
+                    // single time … why llm is not fired?!") — the debug API
+                    // reports WHY a run did not happen, not just that it didn't.
+                    put("etat", buildJsonObject {
+                        diagnostics().forEach { (k, v) ->
+                            when (v) {
+                                null -> put(k, JsonPrimitive(null as Boolean?))
+                                is Number -> put(k, JsonPrimitive(v))
+                                is Boolean -> put(k, JsonPrimitive(v))
+                                else -> put(k, JsonPrimitive(v.toString()))
+                            }
+                        }
+                    })
                 })
                 "/events" -> respond(client, 200, eventsJson(q.int("limit", 50)))
                 "/messages" -> respond(client, 200, messagesJson(q.int("limit", 50)))

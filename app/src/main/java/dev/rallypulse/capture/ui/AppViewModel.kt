@@ -326,6 +326,33 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         repo = repo,
         prefs = prefs,
         getSchedule = { _schedule.value },
+        diagnostics = {
+            // Read-only engine state for /health (debug). Every field answers
+            // a "why didn't the LLM fire?" question.
+            mapOf(
+                "periodeMin" to prefs.llmPeriodMinutes,
+                "dernierRunMs" to prefs.lastLlmRunMs,
+                "dernierRunIlYAMin" to ((System.currentTimeMillis() - prefs.lastLlmRunMs) / 60_000L)
+                    .takeIf { prefs.lastLlmRunMs > 0 },
+                "backend" to _extractBackend.value.name,
+                "provider" to activeProvider(),
+                "modeleCharge" to litertExtractor.isLoaded,
+                "modele" to litertExtractor.model,
+                "modeleSurDisque" to litertExtractor.availableModels.size,
+                "consentDownload" to extractionConfig.litertAccepted,
+                "gardeDisqueOk" to hasRoomForModel(),
+                "gardeRamOk" to hasRamForModel(),
+                "extractionEnCours" to AppRuntime.extractionRunning,
+                "uiVivante" to AppRuntime.uiFresh(),
+                "messages" to runCatching {
+                    kotlinx.coroutines.runBlocking { repo.messageCount() }
+                }.getOrDefault(-1),
+                "enAttenteProvider" to runCatching {
+                    kotlinx.coroutines.runBlocking { repo.messagesForExtraction(activeProvider(), 100).size }
+                }.getOrDefault(-1),
+                "deepseekConfigure" to extractionConfig.isConfigured,
+            )
+        },
     )
     private val _lanApiEnabled = MutableStateFlow(prefs.lanApiEnabled)
     val lanApiEnabled: StateFlow<Boolean> = _lanApiEnabled.asStateFlow()
@@ -530,8 +557,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             .getOrDefault(false)
         if (!moved && !backlog) return // first tick after launch: baseline, no run
         if (_extractionBusy.value) return
+        android.util.Log.i("AUTOEXTRACT", "tick UI: msgs=$count moved=$moved backlog=$backlog backend=${_extractBackend.value}")
         when (_extractBackend.value) {
-            ExtractBackend.LITERT -> if (!litertExtractor.isLoaded) ensureLitertReady()
+            ExtractBackend.LITERT -> if (!litertExtractor.isLoaded) {
+                // ensureLitertReady only guarantees the FILE (download/copy);
+                // the model must then be LOADED (2026-12-13: runs stamped and
+                // died at "Chargez d'abord un modèle" for 15 min on end — the
+                // ticker prepared the file and never opened it).
+                ensureLitertReady()
+                if (!litertExtractor.isLoaded) {
+                    val target = litertExtractor.availableModels
+                        .firstOrNull { it.name == extractionConfig.lastLitertModel }
+                        ?: litertExtractor.availableModels.firstOrNull()
+                    if (target == null) {
+                        android.util.Log.w("AUTOEXTRACT", "tick UI: aucun modèle sur disque")
+                        return
+                    }
+                    runCatching { litertExtractor.loadModel(target) }
+                        .onFailure { android.util.Log.w("AUTOEXTRACT", "tick UI loadModel: ${it.message?.take(160)}") }
+                    if (!litertExtractor.isLoaded) return
+                }
+            }
             ExtractBackend.DEEPSEEK -> if (!extractionConfig.isConfigured) return
         }
         runExtraction(24) // stamps recordLlmRun() on success — AND on failure
