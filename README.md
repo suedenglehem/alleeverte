@@ -96,6 +96,15 @@ Vidéo de démonstration (navigation réelle sur téléphone) :
   affiche les mêmes informations. **Sans authentification, réservé au réseau
   local** : à désactiver quand on a fini.
 
+- **Gardien de capture** — une alarme système périodique (même période que
+  l'analyse, 5 à 60 min) réveille l'appli même après une fermeture brutale du
+  téléphone : elle maintient le service de capture, redemande l'écoute des
+  notifications si le constructeur l'a coupée, et peut ramener l'écran d'AVTT.
+  Réveil visible dans Paramètres (« Prochain réveil : hh:mm »), réglable par un
+  interrupteur, se réarme tout seul après un redémarrage du téléphone.
+  L'alarme exacte peut être refusée par certains constructeurs : l'appli bascule
+  alors sur un réveil approximatif et le dit.
+
 ## Construire
 
 JDK **21** obligatoire (les bibliothèques LiteRT-LM sont en bytecode 21),
