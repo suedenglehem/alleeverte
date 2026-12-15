@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.rallypulse.capture.AppRuntime
 import dev.rallypulse.capture.capture.CaptureHealthMonitor
+import dev.rallypulse.capture.capture.CaptureWatchdog
 import dev.rallypulse.capture.data.db.EventWithSource
 import dev.rallypulse.capture.data.db.MessageEntity
 import dev.rallypulse.capture.data.extract.DeepseekExtractor
@@ -344,6 +345,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 "gardeRamOk" to hasRamForModel(),
                 "extractionEnCours" to AppRuntime.extractionRunning,
                 "uiVivante" to AppRuntime.uiFresh(),
+                "gardeActive" to prefs.watchdogEnabled,
+                "gardeProchainMs" to prefs.watchdogNextMs,
+                "gardeUIRelance" to prefs.watchdogUiRestart,
                 "messages" to runCatching {
                     kotlinx.coroutines.runBlocking { repo.messageCount() }
                 }.getOrDefault(-1),
@@ -465,6 +469,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
+        // Watchdog (user 2026-12-15): arm the periodic alarm at every app start.
+        // (No flow write here — the flow's own initialization reads the pref.)
+        if (prefs.watchdogEnabled) CaptureWatchdog.schedule(getApplication(), prefs.llmPeriodMinutes)
         // Keep the diagnostics log's privacy filter in sync with configured groups.
         viewModelScope.launch {
             repo.observeGroupsFlow().collect { groups ->
@@ -535,7 +542,36 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setLlmPeriodMinutes(min: Int) {
         prefs.llmPeriodMinutes = min // OnboardingStore clamps to 5..60
         _llmPeriodMinutes.value = prefs.llmPeriodMinutes
+        // The watchdog alarm follows the same heartbeat (user 2026-12-15).
+        if (prefs.watchdogEnabled) {
+            CaptureWatchdog.schedule(getApplication(), min)
+            _watchdogNextMs.value = prefs.watchdogNextMs
+        }
     }
+
+    // ---- Capture watchdog (user 2026-12-15: "capture of messages stops
+    // without any reason! is there any way to restart app periodically?") ----
+    private val _watchdogEnabled = MutableStateFlow(prefs.watchdogEnabled)
+    val watchdogEnabled: StateFlow<Boolean> = _watchdogEnabled.asStateFlow()
+
+    private val _watchdogNextMs = MutableStateFlow(prefs.watchdogNextMs)
+    val watchdogNextMs: StateFlow<Long> = _watchdogNextMs.asStateFlow()
+
+    fun setWatchdogEnabled(enabled: Boolean) {
+        prefs.watchdogEnabled = enabled
+        _watchdogEnabled.value = enabled
+        if (enabled) CaptureWatchdog.schedule(getApplication(), prefs.llmPeriodMinutes)
+        else CaptureWatchdog.cancel(getApplication())
+        _watchdogNextMs.value = prefs.watchdogNextMs
+    }
+
+    /** True when the device refuses exact alarms (API 31+ OEM rule) — the
+     *  watchdog then uses inexact repeating and the Paramètres line says so. */
+    fun watchdogExactBlocked(): Boolean =
+        android.os.Build.VERSION.SDK_INT >= 31 && runCatching {
+            (getApplication<Application>().getSystemService(android.app.AlarmManager::class.java))
+                .canScheduleExactAlarms() == false
+        }.getOrDefault(false)
 
     private fun recordLlmRun() {
         prefs.lastLlmRunMs = System.currentTimeMillis()
@@ -589,6 +625,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // takes over the moment this ViewModel dies (Activity leaves the
         // foreground, 2026-12-13). The heartbeat tells the engine we are here.
         AppRuntime.touchUi()
+        AppRuntime.uiTickerAlive = true
         // Baseline the count at startup (user 2026-12-09): a periodic run fires
         // only when messages arrive while the app is running — never on launch
         // over pre-existing backlog.
@@ -600,12 +637,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun startAutoExtractionTicker() {
         viewModelScope.launch {
-            var period = prefs.llmPeriodMinutes
-            while (true) {
-                delay(period * 60_000L)
-                runCatching { autoExtractOnce() }
-                // Re-read each tick: the interval can be reconfigured in Parameters.
-                period = prefs.llmPeriodMinutes
+            // viewModelScope cancellation (ViewModel cleared = Activity gone)
+            // lands in the finally: the ticker announces its own death so the
+            // background engine takes over on the very next tick — and never
+            // loads the model in parallel with this one (2026-12-15 race).
+            try {
+                var period = prefs.llmPeriodMinutes
+                while (true) {
+                    delay(period * 60_000L)
+                    runCatching { autoExtractOnce() }
+                    // Re-read each tick: the interval can be reconfigured in Parameters.
+                    period = prefs.llmPeriodMinutes
+                }
+            } finally {
+                AppRuntime.uiTickerAlive = false
             }
         }
     }

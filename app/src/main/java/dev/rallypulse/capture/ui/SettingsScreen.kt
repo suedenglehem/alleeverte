@@ -46,6 +46,14 @@ private fun lastRunLabel(lastRunMs: Long, nowMs: Long): String {
     else "Dernier run LLM : il y a $mins min"
 }
 
+private fun clockLabel(atMs: Long, nowMs: Long): String {
+    val deltaMin = ((atMs - nowMs) / 60_000L).coerceAtLeast(0L)
+    val hm = java.time.LocalDateTime.ofInstant(
+        java.time.Instant.ofEpochMilli(atMs), java.time.ZoneId.systemDefault(),
+    ).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+    return "$hm (dans ${deltaMin} min)"
+}
+
 /**
  * Settings (user requirement 2026-12-07): the two club group presets are
  * fully redefinable — rename, role, enable/disable — plus manual group entry.
@@ -154,6 +162,38 @@ fun SettingsScreen(
                 Text(
                     stringResource(R.string.settings_llm_period_range) + " · " +
                         lastRunLabel(lastRun, nowTick),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                // Watchdog (user 2026-12-15: "capture of messages stops without
+                // any reason! is there any way to restart app periodically?"):
+                // an alarm every N minutes re-arms capture (keep-alive service +
+                // listener rebind) and raises the UI when allowed. Same slider
+                // period as the analysis — one heartbeat for both.
+                val watchdogOn by vm.watchdogEnabled.collectAsState()
+                val watchdogNext by vm.watchdogNextMs.collectAsState()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.settings_watchdog),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = watchdogOn,
+                        onCheckedChange = { vm.setWatchdogEnabled(it) },
+                        modifier = Modifier.scale(0.9f),
+                    )
+                }
+                Text(
+                    stringResource(R.string.settings_watchdog_note, period) + " · " +
+                        if (watchdogNext > 0) stringResource(R.string.settings_watchdog_next, clockLabel(watchdogNext, nowTick))
+                        else stringResource(R.string.settings_watchdog_next_none) +
+                            if (watchdogOn && vm.watchdogExactBlocked()) " · " +
+                                stringResource(R.string.settings_watchdog_exact_blocked) else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

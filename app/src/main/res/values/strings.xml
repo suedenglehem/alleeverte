@@ -87,6 +87,17 @@
     <string name="settings_llm_period">Analyse automatique toutes les %1$d min</string>
     <string name="settings_llm_period_range">5 à 60 min · uniquement si de nouveaux messages sont arrivés</string>
 
+    <!-- Watchdog (user 2026-12-15: "capture of messages stops without any
+         reason! is there any way to restart app periodically?") -->
+    <string name="settings_watchdog">Gardien de capture (alarme périodique)</string>
+    <string name="settings_watchdog_note">Réveille l\'appli toutes les %1$d min : maintient la capture active et relance l\'écoute des notifications si EMUI l\'a coupée. Réveille aussi l\'écran si autorisé.</string>
+    <string name="settings_watchdog_next">Prochain réveil : %1$s</string>
+    <string name="settings_watchdog_next_none">Prochain réveil : non armé</string>
+    <string name="settings_watchdog_exact_blocked">Alarmes exactes refusées par le système → réveil approximatif</string>
+    <string name="watchdog_channel">Gardien de capture</string>
+    <string name="watchdog_title">AVTT · surveillance de capture</string>
+    <string name="watchdog_text">Réveil périodique — toucher pour ouvrir</string>
+
     <!-- Top-right ⋮ navigation menu (user decision 2026-12-08: replaces all
          the big navigation buttons on every page) -->
     <string name="nav_menu">Menu de navigation</string>

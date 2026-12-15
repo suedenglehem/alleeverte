@@ -11,6 +11,12 @@
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Watchdog (user 2026-12-15: "capture stops without any reason! is there
+         any way to restart app periodically?"): exact alarms survive OEM kills;
+         the code falls back to inexact repeating when the device refuses exact. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Only for the "capture active" keep-alive notification on API 33+ (targetSdk 34);
          capture itself needs no notification permission — capture uses the listener grant. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -67,6 +73,19 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Unattended notification capture for a local club attendance app; replaces a killed background process (documented field finding on EMUI)." />
         </service>
+
+        <!-- Watchdog: periodic alarm re-assures the capture pipeline (user 2026-12-15). -->
+        <receiver
+            android:name=".capture.CaptureWatchdogReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".capture.CaptureBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Exposes ONLY the capture report export directory (cache/export). -->
         <provider

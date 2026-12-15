@@ -66,7 +66,7 @@ class AutoExtractionEngine(application: Context) {
                 period = prefs.llmPeriodMinutes
                 // The UI ticker owns the cycle while any UI is alive (init +
                 // every RootScreen composition stamp the heartbeat).
-                if (AppRuntime.uiFresh()) continue
+                if (AppRuntime.uiTickerAlive || AppRuntime.uiFresh()) continue
                 if (AppRuntime.extractionRunning) continue
                 runCatching { tick() }
                     .onFailure { android.util.Log.w(TAG, "tick: ${it.javaClass.simpleName}") }

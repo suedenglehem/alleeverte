@@ -62,6 +62,27 @@ class OnboardingStore(context: Context) {
         get() = prefs.getBoolean(KEY_LAN_API, false)
         set(value) = prefs.edit().putBoolean(KEY_LAN_API, value).apply()
 
+    /** Watchdog (user 2026-12-15: "capture of messages stops without any
+     *  reason! is there any way to restart app periodically?"): an alarm every
+     *  llmPeriodMinutes re-assures the keep-alive service, re-requests the
+     *  listener binding, and relaunches the UI when the phone allows it.
+     *  Default ON. */
+    var watchdogEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WATCHDOG, true)
+        set(value) = prefs.edit().putBoolean(KEY_WATCHDOG, value).apply()
+
+    /** Sub-option: the watchdog may raise the AVTT screen (full-screen-intent
+     *  notification). Default ON, per the user's 2026-12-15 request. */
+    var watchdogUiRestart: Boolean
+        get() = prefs.getBoolean(KEY_WATCHDOG_UI, true)
+        set(value) = prefs.edit().putBoolean(KEY_WATCHDOG_UI, value).apply()
+
+    /** When the next watchdog alarm is due (0 = not armed) — shown in
+     *  Paramètres so the user sees the heartbeat is live. */
+    var watchdogNextMs: Long
+        get() = prefs.getLong(KEY_WATCHDOG_NEXT, 0L)
+        set(value) = prefs.edit().putLong(KEY_WATCHDOG_NEXT, value).apply()
+
     private companion object {
         const val KEY_ONBOARDED = "onboarded"
         const val KEY_PRESETS = "presets_seeded"
@@ -72,6 +93,9 @@ class OnboardingStore(context: Context) {
         const val KEY_LLM_LAST_RUN = "llm_last_run_ms"
         const val KEY_SUSPENDED = "capture_suspended"
         const val KEY_LAN_API = "lan_api_enabled"
+        const val KEY_WATCHDOG = "watchdog_enabled"
+        const val KEY_WATCHDOG_UI = "watchdog_ui_restart"
+        const val KEY_WATCHDOG_NEXT = "watchdog_next_ms"
         const val DEFAULT_LLM_PERIOD = 15
         const val MIN_LLM_PERIOD = 5
         const val MAX_LLM_PERIOD = 60

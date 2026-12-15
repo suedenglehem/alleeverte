@@ -23,6 +23,15 @@ object AppRuntime {
     @Volatile
     var lastUiMs: Long = 0L
 
+    /** True exactly while a UI ViewModel's ticker is alive: set in
+     *  AppViewModel.init, cleared in onCleared — which is precisely when
+     *  viewModelScope is cancelled (2026-12-15: the engine and the UI ticker
+     *  loaded the model twice in parallel, 60 ms apart — "UI fresh by
+     *  timestamp" is too generous a proxy for ticker life). The engine skips
+     *  its tick while this is true; loadModel is mutex-serialized as backstop. */
+    @Volatile
+    var uiTickerAlive: Boolean = false
+
     /** Shared extraction lock: the UI ticker and the background engine take
      *  it around a run so the two never feed the model simultaneously (the
      *  3B reasoning model cannot survive two loads). */

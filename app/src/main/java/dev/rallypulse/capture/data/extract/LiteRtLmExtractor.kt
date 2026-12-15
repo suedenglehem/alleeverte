@@ -18,6 +18,7 @@ import dev.rallypulse.capture.domain.extraction.ExtractionParser
 import dev.rallypulse.capture.domain.extraction.ValidatedEvent
 import dev.rallypulse.capture.util.CaptureLog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -72,8 +73,17 @@ class LiteRtLmExtractor private constructor(context: Context) {
                 .any { n.contains(it) }
         } == true
 
-    /** Engine init takes ~10 s on a phone — always off the main thread. */
+    /** Engine init takes ~10 s on a phone — always off the main thread.
+     *  Serialized (P30 log 2026-12-15 22:11: two loadModel calls 60 ms apart on
+     *  two threads — UI ticker + engine tick): loadModel self-unloads first, so
+     *  concurrent loads kill each other's engine mid-init on a 2.2 Go model.
+     *  The mutex + same-file short-circuit makes a second concurrent load a
+     *  no-op and a reload of the loaded model free. */
+    private val loadMutex = kotlinx.coroutines.sync.Mutex()
+
     suspend fun loadModel(modelFile: File) = withContext(Dispatchers.IO) {
+        loadMutex.withLock {
+        if (engine?.isInitialized() == true && loadedModel?.absolutePath == modelFile.absolutePath) return@withLock
         if (!modelFile.isFile) throw DeepseekExtractor.ExtractionException("modèle introuvable : ${modelFile.name}")
         // Free-RAM gate (user 2026-12-08: "are you checking free memory before
         // loading?"): refuse a model that cannot fit — the native loader dies
@@ -120,6 +130,7 @@ class LiteRtLmExtractor private constructor(context: Context) {
         engine = e
         loadedModel = modelFile
         CaptureLog.d("litertlm: model loaded ${modelFile.name} (${modelFile.length() / 1048576} MB)")
+        }
     }
 
     fun unload() {
