@@ -131,6 +131,47 @@ class SlotRosterTest {
         assertTrue(SlotRoster.compute("2026-12-09", listOf(francis), sportSante).playing.contains("Francis"))
     }
 
+    // One message → ONE band (user 2026-12-16: "you've put Jonathan Raga into
+    // EACH time slot just because he made ONE message! ALWAYS fill ONLY ONE
+    // time slot per message"). A person intent with no stated time shows on the
+    // first band of the day only; closures keep their range (no time = all day).
+    private val morning = ScheduleSlot(start = 9 * 60, end = 12 * 60, kind = "LIBRE", label = "Matin")
+    private val afternoon = ScheduleSlot(start = 14 * 60, end = 18 * 60, kind = "LIBRE", label = "Après-midi")
+    private val daySlots = listOf(morning, supervised, afternoon)
+
+    @Test fun `time-less person intent fills exactly one band of the day`() {
+        val jonathan = ev("Jonathan Raga", "ATTENDANCE_COMMITMENT", start = null, end = null, id = 11)
+        assertTrue(SlotRoster.compute("2026-12-09", listOf(jonathan), morning, daySlots).engaged.contains("Jonathan Raga"))
+        assertTrue(SlotRoster.compute("2026-12-09", listOf(jonathan), supervised, daySlots).engaged.isEmpty())
+        assertTrue(SlotRoster.compute("2026-12-09", listOf(jonathan), afternoon, daySlots).engaged.isEmpty())
+    }
+
+    @Test fun `two time-less messages fill two bands, not every band`() {
+        val a = ev("Jonathan Raga", "ATTENDANCE_COMMITMENT", start = null, end = null, id = 11)
+        val b = ev("Serge", "WANT_TO_PLAY", start = null, end = null, id = 12)
+        // First band takes both (one band per message, first-fit); later bands stay empty of them.
+        val r1 = SlotRoster.compute("2026-12-09", listOf(a, b), morning, daySlots)
+        assertTrue(r1.engaged.contains("Jonathan Raga"))
+        assertTrue(r1.playing.contains("Serge"))
+        assertTrue(SlotRoster.compute("2026-12-09", listOf(a, b), supervised, daySlots).isEmpty)
+        assertTrue(SlotRoster.compute("2026-12-09", listOf(a, b), afternoon, daySlots).isEmpty)
+    }
+
+    @Test fun `time-less closure covers the whole day`() {
+        val c = SlotRoster.event(
+            SlotEventView(null, "CLUB_CLOSURE", "2026-12-09", null, null, "UNREVIEWED", 1, 21),
+        )!!
+        assertTrue(SlotRoster.compute("2026-12-09", listOf(c), morning, daySlots).closed.contains("salle prise"))
+        assertTrue(SlotRoster.compute("2026-12-09", listOf(c), supervised, daySlots).closed.contains("salle prise"))
+        assertTrue(SlotRoster.compute("2026-12-09", listOf(c), afternoon, daySlots).closed.contains("salle prise"))
+    }
+
+    @Test fun `time-less person event appears in exactly one bandEvents result`() {
+        val jonathan = ev("Jonathan Raga", "ATTENDANCE_COMMITMENT", start = null, end = null, id = 31)
+        val totals = daySlots.sumOf { SlotRoster.bandEvents("2026-12-09", listOf(jonathan), it, daySlots).size }
+        assertEquals(1, totals)
+    }
+
     @Test fun `names de-dup case-insensitively and sort alphabetically`() {
         val evs = listOf(
             ev("marie", "WANT_TO_PLAY", id = 1),

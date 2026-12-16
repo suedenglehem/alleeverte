@@ -279,7 +279,9 @@ class LanApiServer(
                         put("isToday", JsonPrimitive(page == schedule.todayIndex(zone)))
                         put("bands", buildJsonArray {
                             for (slot in day.slots) {
-                                val r = SlotRoster.compute(date, events, slot)
+                                // day.slots → a time-less person intent shows on
+                                // exactly ONE band (SlotRoster, user 2026-12-16).
+                                val r = SlotRoster.compute(date, events, slot, day.slots)
                                 add(buildJsonObject {
                                     put("start", JsonPrimitive(minutesLabel(slot.start)))
                                     put("end", JsonPrimitive(minutesLabel(slot.end)))

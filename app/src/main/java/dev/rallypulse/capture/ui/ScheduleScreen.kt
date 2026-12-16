@@ -254,11 +254,13 @@ private fun DayPage(
         // Plain Column, not LazyColumn: short fixed lists, and nested
         // scrollables inside the pager crash Compose (see file KDoc).
         day.slots.forEach { slot ->
-            val bandEvents = SlotRoster.bandEvents(dateIso, events, slot)
+            // day.slots is passed so a time-less person intent lands on exactly
+            // ONE band (SlotRoster, user 2026-12-16).
+            val bandEvents = SlotRoster.bandEvents(dateIso, events, slot, day.slots)
             SlotCard(
                 slot,
                 nowMin = if (isToday) nowMin else null,
-                roster = SlotRoster.compute(dateIso, events, slot),
+                roster = SlotRoster.compute(dateIso, events, slot, day.slots),
                 // Tapping a band that shows roster lines opens the source
                 // messages (user 2026-12-10: closures, Engagés, Envie de jouer).
                 onOpenSource = if (bandEvents.isEmpty()) null else {
