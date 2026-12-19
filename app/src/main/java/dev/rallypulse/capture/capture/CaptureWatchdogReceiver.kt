@@ -45,6 +45,10 @@ class CaptureWatchdogReceiver : BroadcastReceiver() {
             )
         }
         if (prefs.watchdogUiRestart) runCatching { raiseUi(context) }
+        // A job context is exempt from the Android 10 background rule, so the
+        // keeper job is what actually guarantees the keep-alive starts on a
+        // headless alarm fire (the startForegroundService above is best-effort).
+        CaptureKeeperJob.scheduleNow(context)
         CaptureWatchdog.rescheduleAfterFire(context)
     }
 

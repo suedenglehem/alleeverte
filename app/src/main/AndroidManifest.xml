@@ -79,6 +79,15 @@
             android:name=".capture.CaptureWatchdogReceiver"
             android:exported="false" />
 
+        <!-- On-phone keeper (user 2026-12-19: "keeper loop should be running on
+             P30!"): JobScheduler is the non-root phone's subprocess. The job
+             context is exempt from the Android 10 background rule that fails the
+             alarm receiver's startForegroundService. -->
+        <service
+            android:name=".capture.CaptureKeeperJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <receiver
             android:name=".capture.CaptureBootReceiver"
             android:exported="true">

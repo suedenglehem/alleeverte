@@ -1,6 +1,7 @@
 package dev.rallypulse.capture
 
 import android.app.Application
+import dev.rallypulse.capture.capture.CaptureKeeperJob
 import dev.rallypulse.capture.capture.CaptureWatchdog
 import dev.rallypulse.capture.data.extract.AutoExtractionEngine
 import dev.rallypulse.capture.data.prefs.OnboardingStore
@@ -28,6 +29,10 @@ class RallyPulseApp : Application() {
         val prefs = OnboardingStore(this)
         if (prefs.watchdogEnabled) {
             CaptureWatchdog.schedule(this, prefs.llmPeriodMinutes)
+            // The phone-side keeper: a persisted JobScheduler job (≥15 min,
+            // survives reboot, runs with the screen off — the non-root
+            // equivalent of the keeper loop the user asked to run ON the P30).
+            CaptureKeeperJob.ensureScheduled(this)
             android.util.Log.i("WATCHDOG", "armed at process start")
         }
     }
