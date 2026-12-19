@@ -1,7 +1,9 @@
 package dev.rallypulse.capture
 
 import android.app.Application
+import dev.rallypulse.capture.capture.CaptureWatchdog
 import dev.rallypulse.capture.data.extract.AutoExtractionEngine
+import dev.rallypulse.capture.data.prefs.OnboardingStore
 
 /**
  * Process-lifetime owner of the background auto-extraction engine
@@ -19,5 +21,14 @@ class RallyPulseApp : Application() {
         super.onCreate()
         AppRuntime.touchUi() // a fresh launch: the UI ticker owns the cycle
         AutoExtractionEngine(this).start()
+        // Re-arm the watchdog HERE, not only in AppViewModel.init (P30 2026-12-19:
+        // EMUI force-stop wipes the app's alarms; the sticky-restarted process has
+        // no UI, so the UI's arm never ran → capture stayed dead, zero alarms in
+        // dumpsys). Application.onCreate runs on EVERY process start — UI or not.
+        val prefs = OnboardingStore(this)
+        if (prefs.watchdogEnabled) {
+            CaptureWatchdog.schedule(this, prefs.llmPeriodMinutes)
+            android.util.Log.i("WATCHDOG", "armed at process start")
+        }
     }
 }
