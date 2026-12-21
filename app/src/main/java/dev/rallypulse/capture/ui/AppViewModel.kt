@@ -348,6 +348,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 "gardeActive" to prefs.watchdogEnabled,
                 "gardeProchainMs" to prefs.watchdogNextMs,
                 "gardeUIRelance" to prefs.watchdogUiRestart,
+                // "why is capture dark?" — listener binding + suspend flag are
+                // the two answers the banner gives; /health must show them too
+                // (P30 2026-12-21: app stuck, no messages, phone-side truth
+                // was only readable via dumpsys).
+                "ecouteLiee" to healthMonitor.listenerConnected.value,
+                "ecouteSuspendue" to prefs.captureSuspended,
+                "permissionAccordee" to healthMonitor.permissionGranted.value,
                 "messages" to runCatching {
                     kotlinx.coroutines.runBlocking { repo.messageCount() }
                 }.getOrDefault(-1),
