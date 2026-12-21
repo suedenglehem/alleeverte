@@ -59,19 +59,29 @@ class AutoExtractionEngine(application: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun start() {
+        // Keeper-job wake hook: every guaranteed system wake runs the SAME
+        // gated tick — the coroutine delay below can sit frozen in EMUI's
+        // doze; the job's wake cannot (2026-12-21: no tick ever stamped
+        // with the screen off).
+        AppRuntime.wakeTick = { scope.launch { runCatching { gatedTick() } } }
         scope.launch {
             var period = prefs.llmPeriodMinutes
             while (true) {
                 delay(period * 60_000L)
                 period = prefs.llmPeriodMinutes
-                // The UI ticker owns the cycle while any UI is alive (init +
-                // every RootScreen composition stamp the heartbeat).
-                if (AppRuntime.uiTickerAlive || AppRuntime.uiFresh()) continue
-                if (AppRuntime.extractionRunning) continue
-                runCatching { tick() }
+                runCatching { gatedTick() }
                     .onFailure { android.util.Log.w(TAG, "tick: ${it.javaClass.simpleName}") }
             }
         }
+    }
+
+    /** The loop's gates: the UI ticker owns the cycle while any UI is alive
+     *  (init + every RootScreen composition stamp the heartbeat); one run at
+     *  a time on the singleton model. */
+    private suspend fun gatedTick() {
+        if (AppRuntime.uiTickerAlive || AppRuntime.uiFresh()) return
+        if (AppRuntime.extractionRunning) return
+        tick()
     }
 
     private suspend fun tick() {

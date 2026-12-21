@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.service.notification.NotificationListenerService
+import dev.rallypulse.capture.AppRuntime
 import dev.rallypulse.capture.data.prefs.OnboardingStore
 
 /**
@@ -88,6 +89,12 @@ class CaptureKeeperJobService : JobService() {
                 ComponentName(this, CaptureListenerService::class.java),
             )
         }
+        // Extraction wake (2026-12-21): the keeper's system wake drives the
+        // engine's gated tick too — the 15-min coroutine delay can sit frozen
+        // in EMUI doze, this wake cannot. The run continues on the engine's
+        // own scope; the keep-alive service just re-assured keeps the process
+        // spared for its minutes.
+        AppRuntime.wakeTick?.invoke()
         CaptureKeeperJob.ensureScheduled(this)
         return false // synchronous — nothing running after return
     }

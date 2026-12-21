@@ -52,6 +52,13 @@ object AppRuntime {
     @Volatile
     var tickMoteurReason: String = ""
 
+    /** Set by the background engine at start. The keeper JOB (a GUARANTEED
+     *  system wake — 2026-12-21: the engine's 15-min coroutine delay is
+     *  frozen with the screen off on EMUI, a tick never stamped) calls it so
+     *  every keeper wake is also an extraction attempt. Gates unchanged. */
+    @Volatile
+    var wakeTick: (() -> Unit)? = null
+
     fun touchUi() {
         lastUiMs = System.currentTimeMillis()
     }
