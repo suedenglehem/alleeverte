@@ -355,6 +355,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 "ecouteLiee" to healthMonitor.listenerConnected.value,
                 "ecouteSuspendue" to prefs.captureSuspended,
                 "permissionAccordee" to healthMonitor.permissionGranted.value,
+                // Tick telemetry: when each ticker last ran and WHERE it
+                // stopped (chatty eats the AUTOEXTRACT logcat lines).
+                "tickUiMs" to AppRuntime.tickUiMs,
+                "tickUiReason" to AppRuntime.tickUiReason,
+                "tickMoteurMs" to AppRuntime.tickMoteurMs,
+                "tickMoteurReason" to AppRuntime.tickMoteurReason,
                 "messages" to runCatching {
                     kotlinx.coroutines.runBlocking { repo.messageCount() }
                 }.getOrDefault(-1),
@@ -598,8 +604,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val moved = prev >= 0 && count != prev
         val backlog = runCatching { repo.messagesForExtraction(activeProvider(), 1).isNotEmpty() }
             .getOrDefault(false)
-        if (!moved && !backlog) return // first tick after launch: baseline, no run
-        if (_extractionBusy.value) return
+        if (!moved && !backlog) { AppRuntime.tickUiReason = "rien-a-faire"; return } // first tick after launch: baseline, no run
+        AppRuntime.tickUiMs = System.currentTimeMillis()
+        AppRuntime.tickUiReason = "start"
+        if (_extractionBusy.value) { AppRuntime.tickUiReason = "run-en-cours"; return }
         android.util.Log.i("AUTOEXTRACT", "tick UI: msgs=$count moved=$moved backlog=$backlog backend=${_extractBackend.value}")
         when (_extractBackend.value) {
             ExtractBackend.LITERT -> if (!litertExtractor.isLoaded) {
@@ -614,15 +622,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         ?: litertExtractor.availableModels.firstOrNull()
                     if (target == null) {
                         android.util.Log.w("AUTOEXTRACT", "tick UI: aucun modèle sur disque")
+                        AppRuntime.tickUiReason = "aucun-modele-sur-disque"
                         return
                     }
                     runCatching { litertExtractor.loadModel(target) }
-                        .onFailure { android.util.Log.w("AUTOEXTRACT", "tick UI loadModel: ${it.message?.take(160)}") }
+                        .onFailure {
+                            android.util.Log.w("AUTOEXTRACT", "tick UI loadModel: ${it.message?.take(160)}")
+                            AppRuntime.tickUiReason = "loadModel: ${it.message?.take(160)}"
+                        }
                     if (!litertExtractor.isLoaded) return
                 }
             }
-            ExtractBackend.DEEPSEEK -> if (!extractionConfig.isConfigured) return
+            ExtractBackend.DEEPSEEK -> if (!extractionConfig.isConfigured) { AppRuntime.tickUiReason = "deepseek-pas-configure"; return }
         }
+        AppRuntime.tickUiReason = "run"
         runExtraction(24) // stamps recordLlmRun() on success — AND on failure
     }
 

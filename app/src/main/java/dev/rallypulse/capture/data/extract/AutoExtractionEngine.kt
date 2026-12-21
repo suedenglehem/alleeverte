@@ -84,27 +84,37 @@ class AutoExtractionEngine(application: Context) {
         // baselines a count, so "moved" does not exist headless: the backlog
         // query IS the truth — a message nobody extracted by this provider.)
         android.util.Log.i(TAG, "tick moteur: msgs=$count backlog=$backlog backend=${config.backend}")
-        if (count == 0 || !backlog) return
+        // Tick telemetry for /health (chatty eats logcat): stamp the time once,
+        // then the exact gate this tick stopped at.
+        AppRuntime.tickMoteurMs = System.currentTimeMillis()
+        AppRuntime.tickMoteurReason = "start"
+        if (count == 0 || !backlog) { AppRuntime.tickMoteurReason = "rien-a-faire"; return }
 
         // Backend readiness, mirroring the UI gates.
         when (config.backend) {
-            ExtractionConfig.BACKEND_DEEPSEEK -> if (!config.isConfigured) return
+            ExtractionConfig.BACKEND_DEEPSEEK ->
+                if (!config.isConfigured) { AppRuntime.tickMoteurReason = "deepseek-pas-configure"; return }
             else -> {
                 if (!litert.isLoaded) {
                     val target = litert.availableModels.firstOrNull { it.name == config.lastLitertModel }
                         ?: litert.availableModels.firstOrNull()
                     // Engine never downloads: load an existing file, obey the
                     // RAM guard (a resident 3B model below 6 Go gets killed).
-                    if (target == null || !ModelGuards.ramOk(app)) return
+                    if (target == null) { AppRuntime.tickMoteurReason = "aucun-modele-sur-disque"; return }
+                    if (!ModelGuards.ramOk(app)) { AppRuntime.tickMoteurReason = "garde-ram"; return }
                     runCatching { litert.loadModel(target) }
-                        .onFailure { android.util.Log.w(TAG, "loadModel: ${it.message?.take(120)}") }
+                        .onFailure {
+                            android.util.Log.w(TAG, "loadModel: ${it.message?.take(120)}")
+                            AppRuntime.tickMoteurReason = "loadModel: ${it.message?.take(120)}"
+                        }
                     if (!litert.isLoaded) return
                 }
             }
         }
 
         val inputs = buildInputs(provider)
-        if (inputs.isEmpty()) return
+        if (inputs.isEmpty()) { AppRuntime.tickMoteurReason = "inputs-vides"; return }
+        AppRuntime.tickMoteurReason = "run"
 
         AppRuntime.extractionRunning = true
         try {

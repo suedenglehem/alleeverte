@@ -38,6 +38,20 @@ object AppRuntime {
     @Volatile
     var extractionRunning: Boolean = false
 
+    /** Tick telemetry (P30 2026-12-21: "why didn't it run?"). EMUI's chatty
+     *  eats the AUTOEXTRACT logcat lines, so each tick — UI and engine —
+     *  leaves its time + return reason here, exposed verbatim by /health.
+     *  Reason "run" = the tick reached runExtraction; anything else is the
+     *  gate that stopped it ("rien-a-faire", "run-en-cours", "loadModel: …"). */
+    @Volatile
+    var tickUiMs: Long = 0L
+    @Volatile
+    var tickUiReason: String = ""
+    @Volatile
+    var tickMoteurMs: Long = 0L
+    @Volatile
+    var tickMoteurReason: String = ""
+
     fun touchUi() {
         lastUiMs = System.currentTimeMillis()
     }
