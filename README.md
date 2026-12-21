@@ -103,7 +103,15 @@ Vidéo de démonstration (navigation réelle sur téléphone) :
   Réveil visible dans Paramètres (« Prochain réveil : hh:mm »), réglable par un
   interrupteur, se réarme tout seul après un redémarrage du téléphone.
   L'alarme exacte peut être refusée par certains constructeurs : l'appli bascule
-  alors sur un réveil approximatif et le dit.
+  alors sur un réveil approximatif et le dit. À l'alarme s'ajoute un **gardien
+  interne** (tâche JobScheduler persistée, tous les 15 min, survit au
+  redémarrage) qui relance le service de capture et redemande l'écoute.
+  Limite assumée : un **arrêt forcé** (force-stop) du téléphone supprime les
+  alarmes et les tâches de l'appli — rien ne survit à un arrêt forcé sans
+  root. Sur un téléphone Huawei/EMUI, pour que la capture tienne : régler le
+  lancement de l'appli sur **manuel + démarrage automatique + reprise des
+  notifications**, et l'optimisation de batterie sur **désactivée / non
+  optimisée** pour AVTT.
 
 ## Construire
 
