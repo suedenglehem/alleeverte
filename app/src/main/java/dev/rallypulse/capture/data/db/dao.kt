@@ -284,10 +284,11 @@ interface MessageDao {
      * sets (EventGroups: venues, partner searches, closures). Pure noise.
      */
     @Query("""
-        SELECT id FROM messages
-        WHERE id NOT IN (
-            SELECT DISTINCT messageId FROM extracted_events
-            WHERE humanStatus != 'REJECTED' AND intent IN (:usefulIntents)
+        SELECT m.id FROM messages m
+        WHERE NOT EXISTS (
+            SELECT 1 FROM extracted_events e
+            WHERE e.messageId = m.id
+              AND e.humanStatus != 'REJECTED' AND e.intent IN (:usefulIntents)
         )
     """)
     suspend fun idsWithoutUsefulEvents(usefulIntents: List<String>): List<Long>
