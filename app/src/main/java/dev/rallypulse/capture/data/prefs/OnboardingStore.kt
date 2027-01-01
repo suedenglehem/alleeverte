@@ -77,6 +77,14 @@ class OnboardingStore(context: Context) {
         get() = prefs.getBoolean(KEY_WATCHDOG_UI, true)
         set(value) = prefs.edit().putBoolean(KEY_WATCHDOG_UI, value).apply()
 
+    /** Stop flag (user 2027-01-01: "Arrêter l'appli" in Paramètres). Persisted
+     *  so a process that survives the kill (START_STICKY service, or the
+     *  keeper job / watchdog alarm firing later) sees it and stays down.
+     *  Cleared only by an explicit reopen (MainActivity.onCreate). */
+    var appStopped: Boolean
+        get() = prefs.getBoolean(KEY_APP_STOPPED, false)
+        set(value) = prefs.edit().putBoolean(KEY_APP_STOPPED, value).apply()
+
     /** When the next watchdog alarm is due (0 = not armed) — shown in
      *  Paramètres so the user sees the heartbeat is live. */
     var watchdogNextMs: Long
@@ -96,6 +104,7 @@ class OnboardingStore(context: Context) {
         const val KEY_WATCHDOG = "watchdog_enabled"
         const val KEY_WATCHDOG_UI = "watchdog_ui_restart"
         const val KEY_WATCHDOG_NEXT = "watchdog_next_ms"
+        const val KEY_APP_STOPPED = "app_stopped"
         const val DEFAULT_LLM_PERIOD = 15
         const val MIN_LLM_PERIOD = 5
         const val MAX_LLM_PERIOD = 60

@@ -77,6 +77,12 @@ class CaptureKeeperJobService : JobService() {
     override fun onStartJob(params: JobParameters?): Boolean {
         val prefs = OnboardingStore(this)
         android.util.Log.i(CaptureKeeperJob.TAG, "job ${params?.jobId}")
+        // User stop (Paramètres → "Arrêter l'appli"): stay down — cancel the
+        // periodic job, otherwise a re-arm brings the app back in one period.
+        if (prefs.appStopped) {
+            CaptureKeeperJob.cancel(this)
+            return false
+        }
         if (!prefs.watchdogEnabled) {
             CaptureKeeperJob.cancel(this)
             return false

@@ -25,6 +25,12 @@ class CaptureKeepAliveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // User-initiated stop: leave now (stopSelf → onDestroy is a system
+        // kill path and would re-ask for a rebind we just refused).
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         startForegroundCompat(buildNotification())
         // START_STICKY: if the system ever kills us, it recreates the service.
         return START_STICKY
@@ -70,8 +76,12 @@ class CaptureKeepAliveService : Service() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val CHANNEL_ID = "capture_keepalive"
-        const val NOTIFICATION_ID = 42
+    companion object {
+        /** User-initiated stop (Paramètres → "Arrêter l'appli", user 2027-01-01):
+         *  exit before onDestroy so the rebind ask there is skipped. */
+        const val ACTION_STOP = "dev.rallypulse.capture.STOP_APP"
+
+        private const val CHANNEL_ID = "capture_keepalive"
+        private const val NOTIFICATION_ID = 42
     }
 }

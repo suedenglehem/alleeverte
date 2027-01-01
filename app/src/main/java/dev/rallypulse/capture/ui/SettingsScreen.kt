@@ -69,6 +69,7 @@ fun SettingsScreen(
 ) {
     val state by vm.state.collectAsState()
     var newGroup by remember { mutableStateOf("") }
+    var confirmStopApp by remember { mutableStateOf(false) }
 
     // Compact P30 scale (user 2026-12-08: content didn't fit the screen width).
     MaterialTheme(typography = compactTypography()) {
@@ -220,6 +221,34 @@ fun SettingsScreen(
                     contentPadding = smallButtonPadding(),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.diag_title), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+
+                // Stop the app entirely (user 2027-01-01): cancel the watchdog
+                // alarm chain + keeper job and kill the process; an explicit
+                // reopen revives it. Confirmed — an accidental tap would
+                // silently kill capture.
+                OutlinedButton(
+                    onClick = { confirmStopApp = true },
+                    contentPadding = smallButtonPadding(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.settings_stop_app), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+
+                if (confirmStopApp) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { confirmStopApp = false },
+                        title = { Text(stringResource(R.string.settings_stop_app_confirm_title)) },
+                        text = { Text(stringResource(R.string.settings_stop_app_confirm_text), style = MaterialTheme.typography.bodyMedium) },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = { vm.stopApp() }) {
+                                Text(stringResource(R.string.settings_stop_app))
+                            }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(onClick = { confirmStopApp = false }) {
+                                Text(stringResource(R.string.settings_stop_app_cancel))
+                            }
+                        },
+                    )
+                }
 
                 // Version stamp under the diagnostic button too, on the user's
                 // explicit ask (2026-12-09): "avtt b 112233" = variant + commit.

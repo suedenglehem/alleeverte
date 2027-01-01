@@ -27,6 +27,9 @@ class RallyPulseApp : Application() {
         // no UI, so the UI's arm never ran → capture stayed dead, zero alarms in
         // dumpsys). Application.onCreate runs on EVERY process start — UI or not.
         val prefs = OnboardingStore(this)
+        // User stop: a START_STICKY restart that wakes the process must not
+        // re-arm anything — the app stays down until an explicit reopen.
+        if (prefs.appStopped) return
         if (prefs.watchdogEnabled) {
             CaptureWatchdog.schedule(this, prefs.llmPeriodMinutes)
             // The phone-side keeper: a persisted JobScheduler job (≥15 min,

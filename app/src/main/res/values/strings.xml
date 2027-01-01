@@ -94,6 +94,12 @@
     <string name="settings_watchdog_next">Prochain réveil : %1$s</string>
     <string name="settings_watchdog_next_none">Prochain réveil : non armé</string>
     <string name="settings_watchdog_exact_blocked">Alarmes exactes refusées par le système → réveil approximatif</string>
+
+    <!-- Stop app entirely (user 2027-01-01) -->
+    <string name="settings_stop_app">Arrêter l\'appli</string>
+    <string name="settings_stop_app_confirm_title">Arrêter l\'appli ?</string>
+    <string name="settings_stop_app_confirm_text">L\'appli s\'éteint complètement : capture, gardien périodique et analyse s\'arrêtent. Elle ne redémarre que si tu la rouvres.</string>
+    <string name="settings_stop_app_cancel">Annuler</string>
     <string name="watchdog_channel">Gardien de capture</string>
     <string name="watchdog_title">AVTT · surveillance de capture</string>
     <string name="watchdog_text">Réveil périodique — toucher pour ouvrir</string>

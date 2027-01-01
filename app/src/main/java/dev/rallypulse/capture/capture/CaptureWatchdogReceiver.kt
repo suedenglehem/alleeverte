@@ -30,6 +30,13 @@ class CaptureWatchdogReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val prefs = OnboardingStore(context)
         android.util.Log.i("WATCHDOG", "fire ${System.currentTimeMillis()}")
+        // User stop (Paramètres → "Arrêter l'appli"): stay down — cancel the
+        // alarm chain and the keeper job, no rebind, no UI raise.
+        if (prefs.appStopped) {
+            CaptureWatchdog.cancel(context)
+            CaptureKeeperJob.cancel(context)
+            return
+        }
         if (!prefs.watchdogEnabled) {
             CaptureWatchdog.cancel(context)
             return
@@ -91,7 +98,7 @@ class CaptureBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
         val prefs = OnboardingStore(context)
-        if (prefs.watchdogEnabled) {
+        if (prefs.watchdogEnabled && !prefs.appStopped) {
             CaptureWatchdog.schedule(context, prefs.llmPeriodMinutes)
             android.util.Log.i("WATCHDOG", "armed on boot")
         }

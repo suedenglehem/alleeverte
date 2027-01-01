@@ -36,6 +36,10 @@ import dev.rallypulse.capture.util.LocalNotifier
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Explicit reopen = the user wants the app again: clear the stop
+        // flag, then the re-arm happens in AppViewModel.init. (Process
+        // restarts wake RallyPulseApp instead and see the flag.)
+        runCatching { dev.rallypulse.capture.data.prefs.OnboardingStore(this).appStopped = false }
         handleTrigger(intent)
         setContent {
             MaterialTheme {

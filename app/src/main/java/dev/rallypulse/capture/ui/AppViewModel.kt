@@ -11,6 +11,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.rallypulse.capture.AppRuntime
 import dev.rallypulse.capture.capture.CaptureHealthMonitor
+import dev.rallypulse.capture.capture.CaptureKeepAliveService
+import dev.rallypulse.capture.capture.CaptureKeeperJob
 import dev.rallypulse.capture.capture.CaptureWatchdog
 import dev.rallypulse.capture.data.db.EventWithSource
 import dev.rallypulse.capture.data.db.MessageEntity
@@ -485,6 +487,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // Watchdog (user 2026-12-15): arm the periodic alarm at every app start.
         // (No flow write here — the flow's own initialization reads the pref.)
         if (prefs.watchdogEnabled) CaptureWatchdog.schedule(getApplication(), prefs.llmPeriodMinutes)
+        CaptureKeeperJob.ensureScheduled(getApplication())
         // Keep the diagnostics log's privacy filter in sync with configured groups.
         viewModelScope.launch {
             repo.observeGroupsFlow().collect { groups ->
@@ -576,6 +579,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (enabled) CaptureWatchdog.schedule(getApplication(), prefs.llmPeriodMinutes)
         else CaptureWatchdog.cancel(getApplication())
         _watchdogNextMs.value = prefs.watchdogNextMs
+    }
+
+    /** Stop the app entirely (user 2027-01-01): persist the stop flag so
+     *  every wake path (watchdog alarm, keeper job, START_STICKY restart)
+     *  stays down, then cancel the alarm chain + keeper job, stop the
+     *  keep-alive service, and kill the process. An explicit reopen clears
+     *  the flag (MainActivity.onCreate). */
+    fun stopApp() {
+        prefs.appStopped = true
+        runCatching { CaptureWatchdog.cancel(getApplication()) }
+        runCatching { CaptureKeeperJob.cancel(getApplication()) }
+        runCatching {
+            getApplication<Application>().startService(
+                Intent(getApplication(), CaptureKeepAliveService::class.java)
+                    .setAction(CaptureKeepAliveService.ACTION_STOP),
+            )
+        }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }, 300)
     }
 
     /** True when the device refuses exact alarms (API 31+ OEM rule) — the
